@@ -1,6 +1,7 @@
 import { Injectable } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
-import { Observable } from 'rxjs';
+import { from, Observable, switchMap } from 'rxjs';
+import { hashSha256 } from '../utils/crypto.util';
 
 export interface UsuarioSesion {
   idUsuario: number;
@@ -79,13 +80,18 @@ export class ApiService {
   constructor(private http: HttpClient) {}
 
   // --- AUTENTICACIÓN ---
-  login(usuario: string, password: string, rol: 'ADMIN' | 'ENTRENADOR'): Observable<UsuarioSesion> {
-    return this.http.post<UsuarioSesion>(
-      `${this.baseUrl}/auth/login`,
-      { usuario, password, rol },
-      this.opciones
-    );
-  }
+ // Dentro de ApiService en src/app/core/services/api.ts:
+login(usuario: string, password: string, rol: 'ADMIN' | 'ENTRENADOR'): Observable<UsuarioSesion> {
+  return from(hashSha256(password)).pipe(
+    switchMap((passwordEncriptada) =>
+      this.http.post<UsuarioSesion>(
+        `${this.baseUrl}/auth/login`,
+        { usuario, password: passwordEncriptada, rol },
+        this.opciones
+      )
+    )
+  );
+} 
 
   logout(): Observable<{ mensaje: string }> {
     return this.http.post<{ mensaje: string }>(`${this.baseUrl}/auth/logout`, {}, this.opciones);
@@ -126,7 +132,7 @@ export class ApiService {
       this.opciones
     );
   }
-
+  
   getAlumnos(buscar?: string, idSesion?: number): Observable<AlumnoEntrenador[]> {
     let params = new HttpParams();
     if (buscar && buscar.trim()) {
@@ -169,4 +175,6 @@ export class ApiService {
   }): Observable<PerfilEntrenador> {
     return this.http.patch<PerfilEntrenador>(`${this.baseUrl}/entrenador/perfil`, datos, this.opciones);
   }
+
+ 
 }

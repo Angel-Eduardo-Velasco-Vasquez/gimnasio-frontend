@@ -8,9 +8,12 @@ export const apiInterceptor: HttpInterceptorFn = (req, next) => {
 
   return next(req.clone({ withCredentials: true })).pipe(
     catchError(err => {
-      // Sesión caducada: regresar al login (el API lo indica con 401)
-      if (err.status === 401 && !req.url.includes('/auth/login')) {
-        router.navigate(['/login']);
+      if (
+        err.status === 401 &&
+        !req.url.includes('/auth/login') &&
+        !req.url.includes('/auth/me')
+      ) {
+        router.navigate(['/login'], { replaceUrl: true });
       }
       return throwError(() => err);
     })

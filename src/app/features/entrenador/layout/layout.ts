@@ -37,10 +37,14 @@ export class Layout implements OnInit {
   }
 
   cerrarSesion(): void {
-    this.dropdownUsuarioAbierto = false;
-    this.api.logout().subscribe({
-      next: () => this.router.navigate(['/login']),
-      error: () => this.router.navigate(['/login'])
-    });
-  }
+  this.api.logout().subscribe({
+    next: () => {
+      this.router.navigate(['/login'], { replaceUrl: true });
+    },
+    error: () => {
+      // Aunque falle la petición, sacamos al usuario y reemplazamos el historial
+      this.router.navigate(['/login'], { replaceUrl: true });
+    }
+  });
+}
 }

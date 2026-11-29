@@ -38,10 +38,10 @@ export class Login {
       next: () => {
         this.cargando = false;
         if (rolApi === 'ENTRENADOR') {
-          this.router.navigate(['/entrenador/clases-dia']);
+          this.router.navigate(['/entrenador/clases-dia'], { replaceUrl: true });
         } else {
-          this.router.navigate(['/principal']);
-        }
+          this.router.navigate(['/principal'], { replaceUrl: true });
+      }
       },
       error: (err) => {
         this.cargando = false;

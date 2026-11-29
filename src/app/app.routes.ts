@@ -11,25 +11,28 @@ import { ClasesDia } from './features/entrenador/clases-dia/clases-dia';
 import { PaseLista } from './features/entrenador/pase-lista/pase-lista';
 import { MisAlumnos } from './features/entrenador/mis-alumnos/mis-alumnos';
 import { MiPerfil } from './features/entrenador/mi-perfil/mi-perfil';
+import { authGuard } from './core/guards/auth.guard';
+import { guestGuard } from './core/guards/guest.guard';
 
 export const routes: Routes = [
   { path: '', redirectTo: 'login', pathMatch: 'full' },
-  { path: 'login', component: Login },
+  { path: 'login', component: Login, canActivate: [guestGuard] },
   { path: 'restablecer', component: Restablecer },
 
-  // Vistas del módulo Administrador
+  // Vistas protegidas del módulo Administrador
   { path: 'admin', redirectTo: 'principal', pathMatch: 'full' },
-  { path: 'principal', component: Principal },
-  { path: 'entrenadores', component: Entrenadores },
-  { path: 'entrenadores/nuevo', component: AgregarEntrenador },
-  { path: 'registro-entrenador', component: AgregarEntrenador },
-  { path: 'clientes', component: Clientes },
-  { path: 'registro-usuario', component: RegistroUsuario },
+  { path: 'principal', component: Principal, canActivate: [authGuard('ADMIN')] },
+  { path: 'entrenadores', component: Entrenadores, canActivate: [authGuard('ADMIN')] },
+  { path: 'entrenadores/nuevo', component: AgregarEntrenador, canActivate: [authGuard('ADMIN')] },
+  { path: 'registro-entrenador', component: AgregarEntrenador, canActivate: [authGuard('ADMIN')] },
+  { path: 'clientes', component: Clientes, canActivate: [authGuard('ADMIN')] },
+  { path: 'registro-usuario', component: RegistroUsuario, canActivate: [authGuard('ADMIN')] },
 
-  // Vistas del módulo Entrenador
+  // Vistas protegidas del módulo Entrenador
   {
     path: 'entrenador',
     component: Layout,
+    canActivate: [authGuard('ENTRENADOR')],
     children: [
       { path: '', redirectTo: 'clases-dia', pathMatch: 'full' },
       { path: 'clases-dia', component: ClasesDia },
