@@ -25,8 +25,10 @@ export class MisAlumnos implements OnInit {
 
   // Modal Historial
   modalHistorialAbierto: boolean = false;
+  alumnoHistorialId: number | null = null;
   alumnoHistorialNombre: string = '';
   historialActual: HistorialCliente | null = null;
+  eliminandoId: number | null = null;
 
   // Modal Evaluación
   modalEvaluacionAbierto: boolean = false;
@@ -34,6 +36,7 @@ export class MisAlumnos implements OnInit {
   nuevoPeso: number | null = null;
   nuevaGrasa: number | null = null;
   notasEntrenador: string = '';
+  guardandoEvaluacion: boolean = false;
 
   constructor(
     private api: ApiService,
@@ -65,6 +68,7 @@ export class MisAlumnos implements OnInit {
   }
 
   abrirHistorial(alumno: AlumnoEntrenador): void {
+    this.alumnoHistorialId = alumno.idCliente;
     this.alumnoHistorialNombre = alumno.nombre;
     this.historialActual = null;
     this.modalHistorialAbierto = true;
@@ -78,8 +82,40 @@ export class MisAlumnos implements OnInit {
     });
   }
 
+  eliminarRegistroHistorial(idEvaluacion: number): void {
+    if (!idEvaluacion || this.eliminandoId !== null) return;
+    this.eliminandoId = idEvaluacion;
+
+    this.api.eliminarEvaluacion(idEvaluacion).subscribe({
+      next: () => {
+        if (this.historialActual) {
+          const restantes = this.historialActual.evaluaciones.filter(
+            (e) => e.idEvaluacion !== idEvaluacion
+          );
+          this.historialActual = {
+            ...this.historialActual,
+            evaluaciones: restantes,
+            totalRegistros: restantes.length,
+            pesoInicial: restantes.length ? restantes[restantes.length - 1].pesoKg : undefined,
+            pesoActual: restantes.length ? restantes[0].pesoKg : undefined,
+            grasaActual: restantes.length ? restantes[0].porcentajeGrasa : undefined
+          };
+        }
+        this.eliminandoId = null;
+        this.buscarAlumnos();
+        this.cdr.detectChanges();
+      },
+      error: (err) => {
+        this.eliminandoId = null;
+        alert(err.error?.error || 'No se pudo eliminar el registro de evaluación.');
+        this.cdr.detectChanges();
+      }
+    });
+  }
+
   cerrarHistorial(): void {
     this.modalHistorialAbierto = false;
+    this.alumnoHistorialId = null;
     this.historialActual = null;
   }
 
@@ -88,23 +124,26 @@ export class MisAlumnos implements OnInit {
     this.nuevoPeso = alumno.ultimaEvaluacion?.pesoKg ?? null;
     this.nuevaGrasa = alumno.ultimaEvaluacion?.porcentajeGrasa ?? null;
     this.notasEntrenador = '';
+    this.guardandoEvaluacion = false;
     this.modalEvaluacionAbierto = true;
   }
 
   cerrarEvaluacion(): void {
+    if (this.guardandoEvaluacion) return;
     this.modalEvaluacionAbierto = false;
     this.alumnoEvaluacion = null;
   }
 
   get evaluacionValida(): boolean {
     const pesoOk = this.nuevoPeso !== null && this.nuevoPeso >= 25 && this.nuevoPeso <= 300;
-    const grasaOk = this.nuevaGrasa !== null && this.nuevaGrasa >= 2 && this.nuevaGrasa <= 70;
+    const grasaOk = this.nuevaGrasa !== null && this.nuevaGrasa >= 3 && this.nuevaGrasa <= 70;
     return pesoOk && grasaOk;
   }
 
   guardarEvaluacion(): void {
-    if (!this.alumnoEvaluacion || !this.evaluacionValida) return;
+    if (!this.alumnoEvaluacion || !this.evaluacionValida || this.guardandoEvaluacion) return;
 
+    this.guardandoEvaluacion = true;
     this.api
       .registrarEvaluacion({
         idCliente: this.alumnoEvaluacion.idCliente,
@@ -114,11 +153,16 @@ export class MisAlumnos implements OnInit {
       })
       .subscribe({
         next: () => {
+          this.guardandoEvaluacion = false;
           this.cerrarEvaluacion();
           this.buscarAlumnos();
           this.cdr.detectChanges();
         },
-        error: (err) => alert(err.error?.error || 'Error al registrar la evaluación.')
+        error: (err) => {
+          this.guardandoEvaluacion = false;
+          alert(err.error?.error || 'Error al registrar la evaluación.');
+          this.cdr.detectChanges();
+        }
       });
   }
 }

@@ -1,6 +1,6 @@
 import { Injectable } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
-import { from, Observable, switchMap } from 'rxjs';
+import { catchError, from, Observable, of, switchMap } from 'rxjs';
 import { hashSha256 } from '../utils/crypto.util';
 
 export interface UsuarioSesion {
@@ -93,18 +93,17 @@ export class ApiService {
   constructor(private http: HttpClient) {}
 
   // --- AUTENTICACIÓN ---
- // Dentro de ApiService en src/app/core/services/api.ts:
-login(usuario: string, password: string, rol: 'ADMIN' | 'ENTRENADOR'): Observable<UsuarioSesion> {
-  return from(hashSha256(password)).pipe(
-    switchMap((passwordEncriptada) =>
-      this.http.post<UsuarioSesion>(
-        `${this.baseUrl}/auth/login`,
-        { usuario, password: passwordEncriptada, rol },
-        this.opciones
+  login(usuario: string, password: string, rol: 'ADMIN' | 'ENTRENADOR'): Observable<UsuarioSesion> {
+    return from(hashSha256(password)).pipe(
+      switchMap((passwordEncriptada) =>
+        this.http.post<UsuarioSesion>(
+          `${this.baseUrl}/auth/login`,
+          { usuario, password: passwordEncriptada, rol },
+          this.opciones
+        )
       )
-    )
-  );
-} 
+    );
+  }
 
   logout(): Observable<{ mensaje: string }> {
     return this.http.post<{ mensaje: string }>(`${this.baseUrl}/auth/logout`, {}, this.opciones);
@@ -154,7 +153,7 @@ login(usuario: string, password: string, rol: 'ADMIN' | 'ENTRENADOR'): Observabl
       this.opciones
     );
   }
-  
+
   getAlumnos(buscar?: string, idSesion?: number): Observable<AlumnoEntrenador[]> {
     let params = new HttpParams();
     if (buscar && buscar.trim()) {
@@ -186,6 +185,16 @@ login(usuario: string, password: string, rol: 'ADMIN' | 'ENTRENADOR'): Observabl
     return this.http.post(`${this.baseUrl}/entrenador/evaluaciones`, datos, this.opciones);
   }
 
+  eliminarEvaluacion(idEvaluacion: number): Observable<any> {
+    return this.http
+      .delete(`${this.baseUrl}/entrenador/evaluaciones/${idEvaluacion}`, this.opciones)
+      .pipe(
+        catchError(() =>
+          this.http.delete(`${this.baseUrl}/evaluaciones/${idEvaluacion}`, this.opciones)
+        )
+      );
+  }
+
   getPerfil(): Observable<PerfilEntrenador> {
     return this.http.get<PerfilEntrenador>(`${this.baseUrl}/entrenador/perfil`, this.opciones);
   }
@@ -198,17 +207,15 @@ login(usuario: string, password: string, rol: 'ADMIN' | 'ENTRENADOR'): Observabl
     return this.http.patch<PerfilEntrenador>(`${this.baseUrl}/entrenador/perfil`, datos, this.opciones);
   }
 
-restablecerPassword(token: string, nuevaPassword: string): Observable<{ mensaje: string }> {
-  return from(hashSha256(nuevaPassword)).pipe(
-    switchMap((passwordEncriptada) =>
-      this.http.post<{ mensaje: string }>(
-        `${this.baseUrl}/auth/restablecer`,
-        { token: token.trim(), password: passwordEncriptada },
-        this.opciones
+  restablecerPassword(token: string, nuevaPassword: string): Observable<{ mensaje: string }> {
+    return from(hashSha256(nuevaPassword)).pipe(
+      switchMap((passwordEncriptada) =>
+        this.http.post<{ mensaje: string }>(
+          `${this.baseUrl}/auth/restablecer`,
+          { token: token.trim(), password: passwordEncriptada },
+          this.opciones
+        )
       )
-    )
-  );
-}
-
- 
+    );
+  }
 }

@@ -23,6 +23,7 @@ export class MiPerfil implements OnInit {
   clasesImpartidas: number = 0;
   evaluacionesRealizadas: number = 0;
 
+  guardando: boolean = false;
   mostrarConfirmacion: boolean = false;
   mensajeError: string = '';
 
@@ -35,12 +36,13 @@ export class MiPerfil implements OnInit {
   ngOnInit(): void {
     this.api.getPerfil().subscribe({
       next: (perfil) => {
-        this.nombreCompleto = perfil.nombre;
-        this.especialidad = perfil.especialidad;
-        this.telefono = perfil.telefono;
+        this.nombreCompleto = perfil.nombre ?? '';
+        this.especialidad = (perfil.especialidad ?? '').slice(0, 30);
+        this.telefono = String(perfil.telefono ?? '').replace(/\D/g, '').slice(0, 10);
         this.estado = perfil.estado ? 'Activo' : 'Inactivo';
         this.clasesImpartidas = perfil.clasesImpartidas;
         this.evaluacionesRealizadas = perfil.evaluacionesRealizadas;
+        this.validarEspecialidad();
         this.cdr.detectChanges();
       },
       error: (err) => {
@@ -53,14 +55,38 @@ export class MiPerfil implements OnInit {
     return this.nombreCompleto.trim().charAt(0).toUpperCase() || 'E';
   }
 
- filtrarSoloLetras(campo: 'nombreCompleto' | 'especialidad'): void {
+  filtrarSoloLetras(campo: 'nombreCompleto' | 'especialidad'): void {
+    const limite = campo === 'especialidad' ? 30 : 80;
     const original = this[campo];
-    const limpio = original.replace(/[^a-zA-ZáéíóúÁÉÍÓÚñÑüÜ\s]/g, '');
+    const limpio = original.replace(/[^a-zA-ZáéíóúÁÉÍÓÚñÑüÜ\s]/g, '').slice(0, limite);
     this[campo] = limpio;
 
-    const mensaje = original !== limpio ? 'Solo se permiten letras y espacios.' : '';
-    if (campo === 'nombreCompleto') this.avisoNombre = mensaje;
-    if (campo === 'especialidad') this.avisoEspecialidad = mensaje;
+    if (campo === 'nombreCompleto') {
+      this.avisoNombre = original !== limpio ? 'Solo se permiten letras y espacios.' : '';
+    } else {
+      this.validarEspecialidad(original !== limpio);
+    }
+  }
+
+  validarEspecialidad(caracterInvalido = false): boolean {
+    const valor = this.especialidad.trim();
+    const palabras = valor.split(/\s+/).filter(Boolean);
+    const palabraMuyLarga = palabras.some((p) => p.length > 20);
+
+    if (caracterInvalido) {
+      this.avisoEspecialidad = 'Solo se permiten letras y espacios (máx. 30 caracteres).';
+      return false;
+    }
+    if (valor.length < 3) {
+      this.avisoEspecialidad = 'Escribe al menos 3 letras.';
+      return false;
+    }
+    if (valor.length > 30 || palabraMuyLarga) {
+      this.avisoEspecialidad = 'Especialidad inválida (máx. 30 caracteres y 20 por palabra).';
+      return false;
+    }
+    this.avisoEspecialidad = '';
+    return true;
   }
 
   filtrarSoloNumeros(): void {
@@ -78,19 +104,27 @@ export class MiPerfil implements OnInit {
   }
 
   get formularioValido(): boolean {
-    const nombreOk = this.nombreCompleto.trim().length >= 3;
-    const espOk = this.especialidad.trim().length >= 3;
+    const nombreOk = this.nombreCompleto.trim().length >= 3 && !this.avisoNombre;
+    const espVal = this.especialidad.trim();
+    const palabrasEsp = espVal.split(/\s+/).filter(Boolean);
+    const espOk =
+      espVal.length >= 3 &&
+      espVal.length <= 30 &&
+      !palabrasEsp.some((p) => p.length > 20) &&
+      !this.avisoEspecialidad;
     const telOk = /^\d{10}$/.test(this.telefono);
     return nombreOk && espOk && telOk;
   }
 
   guardarCambios(): void {
     this.mensajeError = '';
-    if (!this.formularioValido) {
-      this.mensajeError = 'Verifica que el nombre y especialidad tengan al menos 3 letras y el teléfono tenga 10 dígitos.';
+    if (!this.formularioValido || this.guardando) {
+      this.mensajeError =
+        'Revisa que el nombre, especialidad (3-30 letras) y teléfono (10 dígitos) sean válidos.';
       return;
     }
 
+    this.guardando = true;
     this.api
       .actualizarPerfil({
         nombre: this.nombreCompleto.trim(),
@@ -102,10 +136,12 @@ export class MiPerfil implements OnInit {
           this.nombreCompleto = actualizado.nombre;
           this.especialidad = actualizado.especialidad;
           this.telefono = actualizado.telefono;
+          this.guardando = false;
           this.mostrarConfirmacion = true;
           this.cdr.detectChanges();
         },
         error: (err) => {
+          this.guardando = false;
           this.mensajeError = err.error?.error || 'Error al guardar los cambios del perfil.';
           this.cdr.detectChanges();
         }
@@ -115,6 +151,4 @@ export class MiPerfil implements OnInit {
   cerrarConfirmacion(): void {
     this.mostrarConfirmacion = false;
   }
-
-  
 }

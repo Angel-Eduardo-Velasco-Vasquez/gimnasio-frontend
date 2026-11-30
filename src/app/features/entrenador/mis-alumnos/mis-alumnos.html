@@ -103,6 +103,7 @@
                   <th>Peso (kg)</th>
                   <th>% Grasa</th>
                   <th>Notas del Entrenador</th>
+                  <th>Acciones</th>
                 </tr>
               </thead>
               <tbody>
@@ -112,10 +113,20 @@
                     <td>{{ reg.pesoKg }} kg</td>
                     <td>{{ reg.porcentajeGrasa }}%</td>
                     <td>{{ reg.notas || 'Sin notas' }}</td>
+                    <td>
+                      <button
+                        type="button"
+                        (click)="eliminarRegistroHistorial(reg.idEvaluacion)"
+                        [disabled]="eliminandoId === reg.idEvaluacion"
+                        style="background: #e53935; color: #fff; border: none; border-radius: 6px; padding: 5px 10px; font-weight: 600; cursor: pointer;"
+                      >
+                        {{ eliminandoId === reg.idEvaluacion ? 'Eliminando...' : 'Eliminar' }}
+                      </button>
+                    </td>
                   </tr>
                 } @empty {
                   <tr>
-                    <td colspan="4" style="text-align: center;">Este alumno aún no tiene evaluaciones.</td>
+                    <td colspan="5" style="text-align: center;">Este alumno aún no tiene evaluaciones.</td>
                   </tr>
                 }
               </tbody>
@@ -156,20 +167,20 @@
           </div>
 
           <div class="campo-modal">
-            <label for="grasaDirInput">Porcentaje de Grasa (%)</label>
+            <label for="grasaDirInput">Porcentaje de Grasa (3% - 70%)</label>
             <input
               id="grasaDirInput"
               name="nuevaGrasa"
               type="number"
               [(ngModel)]="nuevaGrasa"
-              min="2"
+              min="3"
               max="70"
               step="0.1"
               placeholder="Ej. 18.0"
             />
-            @if (nuevaGrasa !== null && (nuevaGrasa < 2 || nuevaGrasa > 70)) {
+            @if (nuevaGrasa !== null && (nuevaGrasa < 3 || nuevaGrasa > 70)) {
               <small style="color: #ff5252; display: block; margin-top: 4px;">
-                Ingresa un porcentaje válido entre 2% y 70%.
+                Rango fisiológico válido: entre 3% y 70% (límite clínico extremo).
               </small>
             }
           </div>
@@ -188,10 +199,11 @@
           <button
             type="submit"
             class="btn-guardar-eval"
-            [disabled]="!evaluacionValida"
-            [style.opacity]="evaluacionValida ? '1' : '0.5'"
+            [disabled]="!evaluacionValida || guardandoEvaluacion"
+            [style.opacity]="evaluacionValida && !guardandoEvaluacion ? '1' : '0.5'"
+            [style.cursor]="evaluacionValida && !guardandoEvaluacion ? 'pointer' : 'not-allowed'"
           >
-            Guardar Evaluación
+            {{ guardandoEvaluacion ? 'Guardando...' : 'Guardar Evaluación' }}
           </button>
         </form>
       </div>

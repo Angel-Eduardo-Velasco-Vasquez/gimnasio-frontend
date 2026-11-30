@@ -33,20 +33,18 @@
       </div>
 
       <div class="campo-perfil">
-        <label for="especialidadInput">Especialidad</label>
+        <label for="especialidadInput">Especialidad (máx. 30 caracteres)</label>
         <input
           id="especialidadInput"
           name="especialidad"
           type="text"
           [(ngModel)]="especialidad"
           (input)="filtrarSoloLetras('especialidad')"
-          maxlength="60"
-          placeholder="Ej. CrossFit"
+          maxlength="30"
+          placeholder="Ej. CrossFit, Pesas, Cardio"
         />
         @if (avisoEspecialidad) {
           <small style="color: #ff5252; display: block; margin-top: 4px;">{{ avisoEspecialidad }}</small>
-        } @else if (especialidad.trim().length > 0 && especialidad.trim().length < 3) {
-          <small style="color: #ff5252; display: block; margin-top: 4px;">Escribe al menos 3 letras.</small>
         }
       </div>
 
@@ -75,10 +73,11 @@
       <button
         type="submit"
         class="btn-guardar"
-        [disabled]="!formularioValido"
-        [style.opacity]="formularioValido ? '1' : '0.5'"
+        [disabled]="!formularioValido || guardando"
+        [style.opacity]="formularioValido && !guardando ? '1' : '0.5'"
+        [style.cursor]="formularioValido && !guardando ? 'pointer' : 'not-allowed'"
       >
-        Guardar Cambios
+        {{ guardando ? 'Guardando...' : 'Guardar Cambios' }}
       </button>
     </form>
   </div>
