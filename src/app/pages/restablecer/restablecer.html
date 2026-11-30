@@ -1,6 +1,5 @@
 <div class="pantalla">
-  <a class="volver" routerLink="/login">&lt;</a>
-
+  <app-boton-atras ruta="/login" />
   <h1 class="titulo">REESTABLECER CONTRASEÑA</h1>
 
   <form class="formulario" (ngSubmit)="reestablecer()">
@@ -10,10 +9,11 @@
       name="correo"
       type="email"
       placeholder="Correo Electrónico"
-      [(ngModel)]="correo" />
+      [(ngModel)]="correo"
+    />
 
     @if (error()) {
-      <p style="color: #dc2626; font-size: 0.9rem; margin: 4px 0;">{{ error() }}</p>
+      <p style="color: #dc2626; font-size: 0.9rem; margin: 4px 0">{{ error() }}</p>
     }
 
     <button type="submit" class="btn" [disabled]="cargando()">
@@ -26,10 +26,10 @@
       <div class="modal">
         <button type="button" class="cerrar" (click)="cerrarModal()">✕</button>
         <h2>Solicitud Enviada</h2>
-        <p style="font-size: 0.95rem; margin-top: 10px;">
+        <p style="font-size: 0.95rem; margin-top: 10px">
           Si el correo está registrado, se ha generado y enviado tu nueva contraseña.
         </p>
-        <button type="button" class="btn" style="margin-top: 14px;" (click)="cerrarModal()">
+        <button type="button" class="btn" style="margin-top: 14px" (click)="cerrarModal()">
           Ir a iniciar sesión
         </button>
       </div>

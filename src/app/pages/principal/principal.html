@@ -11,7 +11,7 @@
   <h2 class="subtitulo" style="margin: 24px 0 20px;">Resumen general</h2>
 
   <section class="stats">
-    @for (e of estadisticas; track e.etiqueta) {
+    @for (e of estadisticas(); track e.etiqueta) {
       <div class="stat">
         <span class="icono">{{ e.icono }}</span>
         <strong>{{ e.valor }}</strong>
@@ -22,12 +22,13 @@
 
   <div class="fila">
     <section class="grafica">
-      <h3>Afluencia hoy</h3>
+      <h3>Afluencia por horario</h3>
       <div class="barras">
-        @for (b of afluencia; track b.label) {
+        @for (b of afluencia(); track b.label) {
           <div class="barra-wrap">
-            <div class="barra" [style.height.%]="b.valor" [style.background]="b.color"></div>
-            <span>{{ b.label }}</span>
+            <span class="barra-valor">{{ b.inscritos }} alumnos</span>
+            <div class="barra" [style.height.%]="b.porcentaje" [style.background]="b.color"></div>
+            <span class="barra-rango">{{ b.label }}</span>
           </div>
         }
       </div>

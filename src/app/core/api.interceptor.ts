@@ -13,7 +13,7 @@ export const apiInterceptor: HttpInterceptorFn = (req, next) => {
         !req.url.includes('/auth/login') &&
         !req.url.includes('/auth/me')
       ) {
-        router.navigate(['/login'], { replaceUrl: true });
+        // router.navigate(['/login'], { replaceUrl: true });
       }
       return throwError(() => err);
     })

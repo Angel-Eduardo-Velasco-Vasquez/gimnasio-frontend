@@ -2,6 +2,7 @@
 
 <div class="pagina">
   <header class="encabezado">
+    <app-boton-atras ruta="/principal" />
     <button class="hamburguesa" (click)="menuAbierto.set(true)" aria-label="Abrir menú">
       <span></span><span></span><span></span>
     </button>
@@ -26,16 +27,16 @@
         </tr>
       </thead>
       <tbody>
-        @for (e of entrenadores(); track $index; let i = $index) {
+        @for (e of entrenadores(); track e.id) {
           <tr>
             <td>{{ e.nombre }}</td>
-            <td>{{ e.tiempo }}</td>
+            <td>{{ e.experiencia }} años</td>
             <td>{{ e.especialidad }}</td>
             <td>{{ e.clientes }}</td>
             <td>{{ e.estatus }}</td>
             <td>
-              <button class="icono-btn" title="Editar">✏️</button>
-              <button class="icono-btn" title="Eliminar" (click)="pedirEliminar(i)">🗑️</button>
+              <button class="icono-btn" title="Editar" (click)="editar(e.id)">✏️</button>
+              <button class="icono-btn" title="Eliminar" (click)="pedirEliminar(e.id)">🗑️</button>
             </td>
           </tr>
         } @empty {
@@ -48,7 +49,7 @@
   </div>
 </div>
 
-@if (indiceAEliminar() !== null) {
+@if (idAEliminar() !== null) {
   <div class="modal-fondo">
     <div class="modal">
       <h3>¿Estás seguro de que deseas eliminar al entrenador?</h3>

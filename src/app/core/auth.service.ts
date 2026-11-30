@@ -15,20 +15,25 @@ export interface SesionUsuario {
 @Injectable({ providedIn: 'root' })
 export class AuthService {
   private http = inject(HttpClient);
+  private readonly opciones = { withCredentials: true };
 
   login(usuario: string, password: string, rol: 'ADMIN' | 'ENTRENADOR'): Observable<SesionUsuario> {
     return from(hashSha256(password)).pipe(
       switchMap((passwordEncriptada) =>
-        this.http.post<SesionUsuario>(`${API_URL}/auth/login`, {
-          usuario,
-          password: passwordEncriptada,
-          rol,
-        })
+        this.http.post<SesionUsuario>(
+          `${API_URL}/auth/login`,
+          {
+            usuario,
+            password: passwordEncriptada,
+            rol,
+          },
+          this.opciones
+        )
       )
     );
   }
 
   logout(): Observable<unknown> {
-    return this.http.post(`${API_URL}/auth/logout`, {});
+    return this.http.post(`${API_URL}/auth/logout`, {}, this.opciones);
   }
 }
