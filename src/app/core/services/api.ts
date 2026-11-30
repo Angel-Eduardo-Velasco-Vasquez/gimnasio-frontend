@@ -74,7 +74,7 @@ export interface PerfilEntrenador {
   providedIn: 'root'
 })
 export class ApiService {
-  private readonly baseUrl = 'http://localhost:8080/backend/api';
+  private readonly baseUrl = 'https://gymsistema.onrender.com/backend/api';
   private readonly opciones = { withCredentials: true };
 
   constructor(private http: HttpClient) {}

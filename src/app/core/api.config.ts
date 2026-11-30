@@ -1,1 +1,1 @@
-export const API_URL = 'http://localhost:8080/backend/api';
+export const API_URL = 'https://gymsistema.onrender.com/backend/api';
