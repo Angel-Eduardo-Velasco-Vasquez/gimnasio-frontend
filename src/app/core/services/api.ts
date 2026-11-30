@@ -176,5 +176,17 @@ login(usuario: string, password: string, rol: 'ADMIN' | 'ENTRENADOR'): Observabl
     return this.http.patch<PerfilEntrenador>(`${this.baseUrl}/entrenador/perfil`, datos, this.opciones);
   }
 
+restablecerPassword(token: string, nuevaPassword: string): Observable<{ mensaje: string }> {
+  return from(hashSha256(nuevaPassword)).pipe(
+    switchMap((passwordEncriptada) =>
+      this.http.post<{ mensaje: string }>(
+        `${this.baseUrl}/auth/restablecer`,
+        { token: token.trim(), password: passwordEncriptada },
+        this.opciones
+      )
+    )
+  );
+}
+
  
 }
