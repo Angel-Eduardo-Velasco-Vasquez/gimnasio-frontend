@@ -320,21 +320,33 @@ export class ClientesService {
 
   eliminar(id: number): Observable<unknown> {
     const limpiarInscripciones$ = this.http
-      .get<any[]>(`${this.baseUrl}/inscripciones`, this.opciones)
+      .get<any[]>(`${this.baseUrl}/horario-sesiones`, this.opciones)
       .pipe(
-        switchMap((lista) => {
-          const propias = Array.isArray(lista)
-            ? lista.filter((i) => Number(i.idCliente) === id)
-            : [];
-          if (propias.length === 0) return of([]);
+        switchMap((pares) => {
+          const listaPares = Array.isArray(pares) ? pares : [];
+          if (listaPares.length === 0) return of([]);
           return forkJoin(
-            propias.map((i) =>
+            listaPares.map((p) =>
               this.http
-                .delete(
-                  `${this.baseUrl}/inscripciones?cliente=${id}&horario=${i.idHorario}&sesion=${i.idSesion}`,
+                .get<any[]>(
+                  `${this.baseUrl}/inscripciones?horario=${p.idHorario}&sesion=${p.idSesion}`,
                   this.opciones
                 )
-                .pipe(catchError(() => of(null)))
+                .pipe(
+                  switchMap((inscritos) => {
+                    const tieneCliente =
+                      Array.isArray(inscritos) &&
+                      inscritos.some((i) => Number(i.idCliente ?? i.id) === id);
+                    if (!tieneCliente) return of(null);
+                    return this.http
+                      .delete(
+                        `${this.baseUrl}/inscripciones?cliente=${id}&horario=${p.idHorario}&sesion=${p.idSesion}`,
+                        this.opciones
+                      )
+                      .pipe(catchError(() => of(null)));
+                  }),
+                  catchError(() => of(null))
+                )
             )
           );
         }),
@@ -363,7 +375,31 @@ export class ClientesService {
         catchError(() => of([]))
       );
 
-    return forkJoin([limpiarInscripciones$, limpiarSuscripciones$]).pipe(
+    const limpiarEvaluaciones$ = this.http
+      .get<any>(`${this.baseUrl}/entrenador/evaluaciones?cliente=${id}`, this.opciones)
+      .pipe(
+        switchMap((res) => {
+          const evals = Array.isArray(res?.evaluaciones)
+            ? res.evaluaciones
+            : Array.isArray(res)
+              ? res
+              : [];
+          if (evals.length === 0) return of([]);
+          return forkJoin(
+            evals.map((ev: any) =>
+              this.http
+                .delete(
+                  `${this.baseUrl}/entrenador/evaluaciones/${ev.idEvaluacion ?? ev.id}`,
+                  this.opciones
+                )
+                .pipe(catchError(() => of(null)))
+            )
+          );
+        }),
+        catchError(() => of([]))
+      );
+
+    return forkJoin([limpiarInscripciones$, limpiarSuscripciones$, limpiarEvaluaciones$]).pipe(
       switchMap(() =>
         this.http.delete<void>(`${this.baseUrl}/clientes/${id}`, this.opciones).pipe(
           catchError(() =>
