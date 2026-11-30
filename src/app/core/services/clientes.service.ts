@@ -151,55 +151,45 @@ export class ClientesService {
     if (!idCliente) return of(undefined);
     return forkJoin({
       turnos: asegurarTurnosHoy(this.http, this.baseUrl, this.opciones),
-      entrenadoresAdmin: this.http
-        .get<any[]>(`${this.baseUrl}/admin/entrenadores`, this.opciones)
-        .pipe(catchError(() => of([]))),
       entrenadoresCrud: this.http
         .get<any[]>(`${this.baseUrl}/entrenadores`, this.opciones)
+        .pipe(catchError(() => of([]))),
+      entrenadoresAdmin: this.http
+        .get<any[]>(`${this.baseUrl}/admin/entrenadores`, this.opciones)
         .pipe(catchError(() => of([]))),
       entrenadorSesiones: this.http
         .get<any[]>(`${this.baseUrl}/entrenador-sesiones`, this.opciones)
         .pipe(catchError(() => of([]))),
     }).pipe(
-      switchMap(({ turnos, entrenadoresAdmin, entrenadoresCrud, entrenadorSesiones }) => {
+      switchMap(({ turnos, entrenadoresCrud, entrenadoresAdmin, entrenadorSesiones }) => {
         if (!turnos.length) return of(undefined);
 
-        // Elegir el turno seleccionado por el usuario (o uno aleatorio si no se envió)
         const elegida =
           turnos.find((t) => t.etiqueta === horarioEtiqueta) ??
           turnos[Math.floor(Math.random() * turnos.length)];
 
-        // Reunir todos los entrenadores activos y elegir uno realmente al azar
-        const origenEnt =
-          Array.isArray(entrenadoresAdmin) && entrenadoresAdmin.length > 0
-            ? entrenadoresAdmin
-            : Array.isArray(entrenadoresCrud)
-              ? entrenadoresCrud
-              : [];
+        const listaCrud = Array.isArray(entrenadoresCrud) ? entrenadoresCrud : [];
+        const listaAdmin = Array.isArray(entrenadoresAdmin) ? entrenadoresAdmin : [];
 
-        const activos = origenEnt
-          .map((e) => {
-            const match = (Array.isArray(entrenadoresCrud) ? entrenadoresCrud : []).find(
-              (c) =>
-                (c.telefono && c.telefono === e.telefono) ||
-                (c.nombre && c.nombre === e.nombre)
-            );
-            const idEnt = Number(
-              e?.idEntrenador ?? e?.id ?? match?.idEntrenador ?? match?.id ?? 0
-            );
+        // Usar /entrenadores como fuente primaria porque incluye idEntrenador y estado real
+        const activos = (listaCrud.length > 0 ? listaCrud : listaAdmin)
+          .map((e, idx) => {
+            const idEnt = Number(e?.idEntrenador ?? e?.id ?? idx + 1);
             const activo = e?.estado !== false && e?.estatus !== 'Inactivo';
-            return { idEnt, nombre: e?.nombre ?? match?.nombre ?? 'Entrenador', activo };
+            return {
+              idEnt,
+              nombre: String(e?.nombre ?? '').trim() || `Entrenador #${idEnt}`,
+              activo,
+            };
           })
           .filter((e) => e.idEnt > 0 && e.activo);
 
-        const listaES = Array.isArray(entrenadorSesiones) ? entrenadorSesiones : [];
-
-        // Elegir entrenador aleatorio entre TODOS los activos (priorizando los que aún no están en ese turno o repartiendo parejo)
         const elegidoEnt =
           activos.length > 0
             ? activos[Math.floor(Math.random() * activos.length)]
             : null;
 
+        const listaES = Array.isArray(entrenadorSesiones) ? entrenadorSesiones : [];
         const yaVinculado = elegidoEnt
           ? listaES.some(
               (es) =>
