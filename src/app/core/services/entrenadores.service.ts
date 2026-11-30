@@ -2,7 +2,7 @@ import { Injectable, inject, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable, catchError, forkJoin, from, map, of, switchMap, tap } from 'rxjs';
 import { hashSha256 } from '../utils/crypto.util';
-import { asegurarTurnosHoy } from '../utils/turnos-gym.util';
+import { asegurarTurnosHoy, sincronizarAsignacionesActivas } from '../utils/turnos-gym.util';
 
 export interface EntrenadorRegistro {
   id: number;
@@ -111,14 +111,8 @@ export class EntrenadoresService {
       clientesCrud: this.http
         .get<any[]>(`${this.baseUrl}/clientes`, this.opciones)
         .pipe(catchError(() => of([]))),
-      entSesiones: this.http
-        .get<any[]>(`${this.baseUrl}/entrenador-sesiones`, this.opciones)
-        .pipe(catchError(() => of([]))),
-      horSesiones: this.http
-        .get<any[]>(`${this.baseUrl}/horario-sesiones`, this.opciones)
-        .pipe(catchError(() => of([]))),
     }).pipe(
-      switchMap(({ admin, crud, clientesAdmin, clientesCrud, entSesiones, horSesiones }) => {
+      switchMap(({ admin, crud, clientesAdmin, clientesCrud }) => {
         const listaAdmin = Array.isArray(admin) ? admin : [];
         const listaCrud = Array.isArray(crud) ? crud : [];
         const origen = listaAdmin.length > 0 ? listaAdmin : listaCrud;
@@ -142,50 +136,30 @@ export class EntrenadoresService {
             : Array.isArray(clientesCrud)
               ? clientesCrud
               : [];
-        const idsClientesActivos = new Set(
-          rawClientes
-            .filter((c) => c.estatus !== 'Inactivo' && c.estado !== false)
-            .map((c) => Number(c.idCliente ?? c.id ?? 0))
-            .filter((id) => id > 0)
-        );
+        const idsClientesActivos = rawClientes
+          .filter((c) => c.estatus !== 'Inactivo' && c.estado !== false)
+          .map((c) => Number(c.idCliente ?? c.id ?? 0))
+          .filter((id) => id > 0);
 
-        const paresHS = Array.isArray(horSesiones) ? horSesiones : [];
-        const listaES = Array.isArray(entSesiones) ? entSesiones : [];
+        const idsEntActivos = entrenadoresActivos.map((e) => e.id);
 
-        if (paresHS.length === 0 || listaES.length === 0) {
-          return of(entrenadoresActivos);
-        }
-
-        return forkJoin(
-          paresHS.map((p) =>
-            this.http
-              .get<any[]>(
-                `${this.baseUrl}/inscripciones?horario=${p.idHorario}&sesion=${p.idSesion}`,
-                this.opciones
-              )
-              .pipe(
-                map((ins) => ({
-                  idSesion: Number(p.idSesion),
-                  clientes: (Array.isArray(ins) ? ins : [])
-                    .map((i) => Number(i.idCliente ?? i.id ?? 0))
-                    .filter((idC) => idsClientesActivos.has(idC)),
-                })),
-                catchError(() => of({ idSesion: Number(p.idSesion), clientes: [] as number[] }))
-              )
-          )
+        return sincronizarAsignacionesActivas(
+          this.http,
+          this.baseUrl,
+          this.opciones,
+          idsClientesActivos,
+          idsEntActivos
         ).pipe(
-          map((inscripcionesPorSesion) => {
+          map(({ inscripcionesPorTurno, sesionesPorEntrenador }) => {
             const clientesPorSesion = new Map<number, Set<number>>();
-            for (const item of inscripcionesPorSesion) {
-              const actual = clientesPorSesion.get(item.idSesion) ?? new Set<number>();
-              for (const idC of item.clientes) actual.add(idC);
-              clientesPorSesion.set(item.idSesion, actual);
+            for (const item of inscripcionesPorTurno) {
+              const actual = clientesPorSesion.get(item.turno.idSesion) ?? new Set<number>();
+              for (const idC of item.clientesActivos) actual.add(idC);
+              clientesPorSesion.set(item.turno.idSesion, actual);
             }
 
             return entrenadoresActivos.map((entItem) => {
-              const sesionesEnt = listaES
-                .filter((es) => Number(es.idEntrenador) === entItem.id)
-                .map((es) => Number(es.idSesion));
+              const sesionesEnt = sesionesPorEntrenador.get(entItem.id) ?? [];
               const alumnosUnicos = new Set<number>();
               for (const idS of sesionesEnt) {
                 const setC = clientesPorSesion.get(idS);
