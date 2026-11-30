@@ -100,6 +100,10 @@ export class RegistroUsuario implements OnInit {
     delete actual[campo];
 
     if (campo === 'nombre') {
+      if (this.esEdicion) {
+        this.errores.set(actual);
+        return true;
+      }
       const valor = (this.nombre ?? '').trim();
       if (!valor) {
         actual['nombre'] = 'El nombre completo es obligatorio.';

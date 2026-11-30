@@ -1,6 +1,7 @@
 import { Injectable, inject, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable, catchError, forkJoin, map, of, switchMap, tap } from 'rxjs';
+import { asegurarTurnosHoy } from '../utils/turnos-gym.util';
 
 export type TipoSuscripcion = 'Mensual' | 'Trimestral' | 'Anual';
 
@@ -24,6 +25,21 @@ export class ClientesService {
 
   readonly clientes = signal<ClienteRegistro[]>([]);
 
+  private extraerId(item: any): number {
+    const candidatos = [
+      item?.idCliente,
+      item?.cliente?.idCliente,
+      item?.id,
+      item?.id_cliente,
+      item?.clienteId,
+    ];
+    for (const val of candidatos) {
+      const num = Number(val);
+      if (Number.isFinite(num) && num > 0) return num;
+    }
+    return 0;
+  }
+
   private formatearFechaSlash(fechaIso?: string): string | null {
     if (!fechaIso || !/^\d{4}-\d{2}-\d{2}/.test(fechaIso)) return null;
     const [yyyy, mm, dd] = fechaIso.slice(0, 10).split('-');
@@ -42,7 +58,7 @@ export class ClientesService {
     const fechaRegistro = (item.fechaRegistro ?? new Date().toISOString().slice(0, 10)).slice(0, 10);
     const fechaFin = this.formatearFechaSlash(item.fechaFin) ?? item.fechaPago;
     return {
-      id: Number(item.idCliente ?? item.id),
+      id: this.extraerId(item),
       nombre: item.nombre ?? '',
       suscripcion,
       telefono: item.telefono ?? '',
@@ -53,8 +69,30 @@ export class ClientesService {
   }
 
   cargar(): Observable<ClienteRegistro[]> {
-    return this.http.get<any[]>(`${this.baseUrl}/admin/clientes`, this.opciones).pipe(
-      map((lista) => (Array.isArray(lista) ? lista.map((c) => this.normalizar(c)) : [])),
+    return forkJoin({
+      admin: this.http
+        .get<any[]>(`${this.baseUrl}/admin/clientes`, this.opciones)
+        .pipe(catchError(() => of([]))),
+      crud: this.http
+        .get<any[]>(`${this.baseUrl}/clientes`, this.opciones)
+        .pipe(catchError(() => of([]))),
+    }).pipe(
+      map(({ admin, crud }) => {
+        const listaAdmin = Array.isArray(admin) ? admin : [];
+        const listaCrud = Array.isArray(crud) ? crud : [];
+        const origen = listaAdmin.length > 0 ? listaAdmin : listaCrud;
+
+        return origen.map((item) => {
+          const norm = this.normalizar(item);
+          if (norm.id > 0) return norm;
+          const match = listaCrud.find(
+            (c) =>
+              (c.telefono && c.telefono === item.telefono) ||
+              (c.nombre && c.nombre === item.nombre)
+          );
+          return { ...norm, id: this.extraerId(match) };
+        });
+      }),
       tap((lista) => this.clientes.set(lista))
     );
   }
@@ -103,42 +141,67 @@ export class ClientesService {
   private asignarClaseAleatoria(idCliente: number): Observable<unknown> {
     if (!idCliente) return of(null);
     return forkJoin({
-      horariosSesiones: this.http
-        .get<any[]>(`${this.baseUrl}/horario-sesiones`, this.opciones)
-        .pipe(catchError(() => of([]))),
+      turnos: asegurarTurnosHoy(this.http, this.baseUrl, this.opciones),
       entrenadorSesiones: this.http
         .get<any[]>(`${this.baseUrl}/entrenador-sesiones`, this.opciones)
         .pipe(catchError(() => of([]))),
+      entrenadores: this.http
+        .get<any[]>(`${this.baseUrl}/entrenadores`, this.opciones)
+        .pipe(catchError(() => of([]))),
     }).pipe(
-      switchMap(({ horariosSesiones, entrenadorSesiones }) => {
-        if (!Array.isArray(horariosSesiones) || horariosSesiones.length === 0) {
-          return of(null);
-        }
-        const sesionesConEntrenador = new Set(
-          (Array.isArray(entrenadorSesiones) ? entrenadorSesiones : []).map((es) =>
-            Number(es.idSesion)
-          )
-        );
-        const candidatas = horariosSesiones.filter(
-          (hs) =>
-            sesionesConEntrenador.size === 0 ||
-            sesionesConEntrenador.has(Number(hs.idSesion))
-        );
-        const pool = candidatas.length > 0 ? candidatas : horariosSesiones;
-        const elegida = pool[Math.floor(Math.random() * pool.length)];
-        if (!elegida?.idHorario || !elegida?.idSesion) return of(null);
+      switchMap(({ turnos, entrenadorSesiones, entrenadores }) => {
+        if (!turnos.length) return of(null);
 
-        return this.http
-          .post(
-            `${this.baseUrl}/inscripciones`,
-            {
-              idCliente,
-              idHorario: Number(elegida.idHorario),
-              idSesion: Number(elegida.idSesion),
-            },
-            this.opciones
-          )
-          .pipe(catchError(() => of(null)));
+        const listaES = Array.isArray(entrenadorSesiones) ? entrenadorSesiones : [];
+        const listaEnt = Array.isArray(entrenadores) ? entrenadores : [];
+
+        const asignacionesFaltantes$ =
+          listaES.length === 0 && listaEnt.length > 0
+            ? forkJoin(
+                listaEnt.map((e, idx) => {
+                  const idEnt = Number(e.idEntrenador ?? e.id);
+                  const turno = turnos[idx % turnos.length];
+                  if (!idEnt) return of(null);
+                  return this.http
+                    .post(
+                      `${this.baseUrl}/entrenador-sesiones`,
+                      { idEntrenador: idEnt, idSesion: turno.idSesion },
+                      this.opciones
+                    )
+                    .pipe(
+                      map(() => ({ idEntrenador: idEnt, idSesion: turno.idSesion })),
+                      catchError(() => of(null))
+                    );
+                })
+              )
+            : of(listaES);
+
+        return asignacionesFaltantes$.pipe(
+          switchMap((esActuales) => {
+            const sesionesConEnt = new Set(
+              (Array.isArray(esActuales) ? esActuales : [])
+                .filter(Boolean)
+                .map((x: any) => Number(x.idSesion))
+            );
+            const candidatas = turnos.filter(
+              (t) => sesionesConEnt.size === 0 || sesionesConEnt.has(t.idSesion)
+            );
+            const pool = candidatas.length > 0 ? candidatas : turnos;
+            const elegida = pool[Math.floor(Math.random() * pool.length)];
+
+            return this.http
+              .post(
+                `${this.baseUrl}/inscripciones`,
+                {
+                  idCliente,
+                  idHorario: elegida.idHorario,
+                  idSesion: elegida.idSesion,
+                },
+                this.opciones
+              )
+              .pipe(catchError(() => of(null)));
+          })
+        );
       }),
       catchError(() => of(null))
     );
@@ -166,7 +229,7 @@ export class ClientesService {
         const creado = this.normalizar({
           ...datos,
           ...res,
-          idCliente: res?.idCliente ?? res?.cliente?.idCliente ?? res?.id,
+          idCliente: this.extraerId(res),
         });
         return this.asignarClaseAleatoria(creado.id).pipe(map(() => creado));
       }),
@@ -183,30 +246,45 @@ export class ClientesService {
       fechaRegistro: string;
     }
   ): Observable<ClienteRegistro> {
-    return this.http
-      .patch<any>(
-        `${this.baseUrl}/clientes/${id}`,
-        {
-          nombre: datos.nombre,
-          telefono: datos.telefono,
-        },
-        this.opciones
-      )
-      .pipe(
-        map((res) =>
-          this.normalizar({
-            idCliente: id,
-            ...datos,
-            ...res,
-            fechaPago: this.calcularFechaPago(datos.fechaRegistro, datos.suscripcion),
-          })
-        ),
-        tap((actualizado) =>
-          this.clientes.update((lista) =>
-            lista.map((c) => (c.id === id ? actualizado : c))
+    const anterior = this.obtenerPorId(id);
+    const cambioSuscripcion = anterior && anterior.suscripcion !== datos.suscripcion;
+
+    const actualizarCliente$ = this.http.patch<any>(
+      `${this.baseUrl}/clientes/${id}`,
+      { telefono: datos.telefono },
+      this.opciones
+    );
+
+    const actualizarSuscripcion$ = cambioSuscripcion
+      ? this.resolverIdMembresia(datos.suscripcion).pipe(
+          switchMap((idMembresia) =>
+            this.http
+              .post(
+                `${this.baseUrl}/suscripciones`,
+                { idCliente: id, idMembresia },
+                this.opciones
+              )
+              .pipe(catchError(() => of(null)))
           )
         )
-      );
+      : of(null);
+
+    return forkJoin({ cliente: actualizarCliente$, sub: actualizarSuscripcion$ }).pipe(
+      map(({ cliente }) =>
+        this.normalizar({
+          idCliente: id,
+          ...datos,
+          ...cliente,
+          nombre: anterior?.nombre ?? datos.nombre,
+          fechaPago: this.calcularFechaPago(datos.fechaRegistro, datos.suscripcion),
+        })
+      ),
+      tap((actualizado) =>
+        this.clientes.update((lista) =>
+          lista.map((c) => (c.id === id ? actualizado : c))
+        )
+      )
+    );
   }
 
   eliminar(id: number): Observable<void> {

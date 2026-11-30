@@ -21,6 +21,9 @@
           type="text"
           maxlength="45"
           placeholder="Ej. Yescas Pacheco"
+          [readonly]="esEdicion"
+          [style.backgroundColor]="esEdicion ? '#e9ecef' : ''"
+          [style.cursor]="esEdicion ? 'not-allowed' : ''"
           [(ngModel)]="nombre"
           (ngModelChange)="validarCampo('nombre')"
         />
