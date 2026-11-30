@@ -1,6 +1,7 @@
 import { Injectable, inject, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
-import { Observable, catchError, forkJoin, map, of, switchMap, tap } from 'rxjs';
+import { Observable, catchError, forkJoin, from, map, of, switchMap, tap } from 'rxjs';
+import { hashSha256 } from '../utils/crypto.util';
 import { asegurarTurnosHoy } from '../utils/turnos-gym.util';
 
 export type TipoSuscripcion = 'Mensual' | 'Trimestral' | 'Anual';
@@ -239,13 +240,22 @@ export class ClientesService {
     fechaRegistro: string;
     horarioEtiqueta?: string;
   }): Observable<ClienteRegistro> {
-    return this.resolverIdMembresia(datos.suscripcion).pipe(
-      switchMap((idMembresia) =>
+    const telLimpio = (datos.telefono ?? '').trim();
+    const cifrarTel$ =
+      telLimpio && !/^[a-f0-9]{64}$/i.test(telLimpio)
+        ? from(hashSha256(telLimpio))
+        : of(telLimpio);
+
+    return forkJoin({
+      idMembresia: this.resolverIdMembresia(datos.suscripcion),
+      telefonoCifrado: cifrarTel$,
+    }).pipe(
+      switchMap(({ idMembresia, telefonoCifrado }) =>
         this.http.post<any>(
           `${this.baseUrl}/registro-cliente`,
           {
             nombre: datos.nombre,
-            telefono: datos.telefono,
+            telefono: telefonoCifrado,
             idMembresia,
           },
           this.opciones
@@ -280,10 +290,20 @@ export class ClientesService {
     const anterior = this.obtenerPorId(id);
     const cambioSuscripcion = anterior && anterior.suscripcion !== datos.suscripcion;
 
-    const actualizarCliente$ = this.http.patch<any>(
-      `${this.baseUrl}/clientes/${id}`,
-      { telefono: datos.telefono },
-      this.opciones
+    const telLimpio = (datos.telefono ?? '').trim();
+    const cifrarTel$ =
+      telLimpio && !/^[a-f0-9]{64}$/i.test(telLimpio)
+        ? from(hashSha256(telLimpio))
+        : of(telLimpio);
+
+    const actualizarCliente$ = cifrarTel$.pipe(
+      switchMap((telefonoCifrado) =>
+        this.http.patch<any>(
+          `${this.baseUrl}/clientes/${id}`,
+          { telefono: telefonoCifrado },
+          this.opciones
+        )
+      )
     );
 
     const actualizarSuscripcion$ = cambioSuscripcion

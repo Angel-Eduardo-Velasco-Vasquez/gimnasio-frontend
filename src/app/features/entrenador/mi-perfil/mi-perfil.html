@@ -57,7 +57,7 @@
           [(ngModel)]="telefono"
           (input)="filtrarSoloNumeros()"
           maxlength="10"
-          placeholder="10 dígitos (Ej. 9511234567)"
+          [placeholder]="telefonoHashExistente ? 'Teléfono cifrado guardado (escribe 10 dígitos para cambiarlo)' : '10 dígitos (Ej. 9511234567)'"
         />
         @if (avisoTelefono) {
           <small style="color: #ff5252; display: block; margin-top: 4px;">{{ avisoTelefono }}</small>

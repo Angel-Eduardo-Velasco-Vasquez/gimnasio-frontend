@@ -53,6 +53,7 @@ export class AgregarEntrenador implements OnInit {
   especialidad = 'Musculación';
   experiencia: number | null = null;
   telefono = '';
+  telefonoHashExistente = '';
 
   archivos: Partial<Record<TipoDoc, File>> = {};
   docsExistentes = signal<Partial<Record<TipoDoc, string>>>({});
@@ -82,7 +83,14 @@ export class AgregarEntrenador implements OnInit {
       this.edad = existente.edad;
       this.experiencia = existente.experiencia;
       this.especialidad = existente.especialidad;
-      this.telefono = existente.telefono;
+      if (/^[a-f0-9]{64}$/i.test(existente.telefono ?? '')) {
+        this.telefonoHashExistente = existente.telefono;
+        this.telefono = '';
+    this.telefonoHashExistente = '';
+      } else {
+        this.telefonoHashExistente = '';
+        this.telefono = existente.telefono;
+      }
       this.fotoPreview.set(existente.fotoPreview ?? null);
       this.docsExistentes.set({
         ine: existente.docIne,
@@ -172,7 +180,9 @@ export class AgregarEntrenador implements OnInit {
 
     if (campo === 'telefono') {
       const valor = (this.telefono ?? '').trim();
-      if (!valor) {
+      if (!valor && this.esEdicion && this.telefonoHashExistente) {
+        // Conserva el teléfono cifrado previamente guardado
+      } else if (!valor) {
         actual['telefono'] = 'El teléfono es obligatorio.';
       } else if (!this.REGEX_TELEFONO_MX.test(valor)) {
         actual['telefono'] = `Debe tener exactamente 10 dígitos de México (${valor.length}/10).`;
@@ -316,7 +326,7 @@ export class AgregarEntrenador implements OnInit {
         `Nombre: ${(this.nombre ?? '').trim()}`,
         `Edad: ${this.edad} años | Experiencia: ${this.experiencia} años`,
         `Especialidad: ${(this.especialidad ?? '').trim()}`,
-        `Teléfono: ${this.telefono}`,
+        `Teléfono: ${this.telefono || 'Cifrado guardado (sin cambios)'}`,
         `Documentos: ${this.nombreDocumentoActual('ine')}, ${this.nombreDocumentoActual('curp')}, ${this.nombreDocumentoActual('cv')}`,
       ],
     });
@@ -328,7 +338,7 @@ export class AgregarEntrenador implements OnInit {
       edad: Number(this.edad),
       experiencia: Number(this.experiencia),
       especialidad: (this.especialidad ?? '').trim(),
-      telefono: this.telefono,
+      telefono: this.telefono || this.telefonoHashExistente,
       fotoPreview: this.fotoPreview(),
       docIne: this.nombreDocumentoActual('ine'),
       docCurp: this.nombreDocumentoActual('curp'),

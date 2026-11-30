@@ -78,7 +78,7 @@
           type="tel"
           inputmode="numeric"
           maxlength="10"
-          placeholder="Ej. 9511234567"
+          [placeholder]="telefonoHashExistente ? 'Teléfono cifrado guardado (escribe 10 dígitos para cambiar)' : 'Ej. 9511234567'"
           [ngModel]="telefono"
           (input)="onTelefonoInput($event)"
         />

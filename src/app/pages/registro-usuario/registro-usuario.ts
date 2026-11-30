@@ -38,6 +38,7 @@ export class RegistroUsuario implements OnInit {
   tipoSuscripcion: TipoSuscripcion | '' = '';
   horarioSeleccionado = '';
   telefono = '';
+  telefonoHashExistente = '';
   fechaRegistro = '';
 
   tiposSuscripcion: TipoSuscripcion[] = ['Mensual', 'Trimestral', 'Anual'];
@@ -76,7 +77,14 @@ export class RegistroUsuario implements OnInit {
       this.clienteId.set(id);
       this.nombre = existente.nombre;
       this.tipoSuscripcion = existente.suscripcion;
-      this.telefono = existente.telefono;
+      if (/^[a-f0-9]{64}$/i.test(existente.telefono ?? '')) {
+        this.telefonoHashExistente = existente.telefono;
+        this.telefono = '';
+    this.telefonoHashExistente = '';
+      } else {
+        this.telefonoHashExistente = '';
+        this.telefono = existente.telefono;
+      }
       this.fechaRegistro = existente.fechaRegistro;
       this.fechaMinima =
         existente.fechaRegistro < this.fechaHoy ? existente.fechaRegistro : this.fechaHoy;
@@ -135,7 +143,9 @@ export class RegistroUsuario implements OnInit {
 
     if (campo === 'telefono') {
       const valor = (this.telefono ?? '').trim();
-      if (!valor) {
+      if (!valor && this.esEdicion && this.telefonoHashExistente) {
+        // Conserva el teléfono cifrado previamente guardado
+      } else if (!valor) {
         actual['telefono'] = 'El teléfono es obligatorio.';
       } else if (!this.REGEX_TELEFONO_MX.test(valor)) {
         actual['telefono'] = `Debe tener exactamente 10 dígitos de México (${valor.length}/10).`;
@@ -181,7 +191,7 @@ export class RegistroUsuario implements OnInit {
       `Nombre: ${(this.nombre ?? '').trim()}`,
       `Suscripción: ${suscripcion}`,
       ...(!this.esEdicion ? [`Horario elegido: ${this.horarioSeleccionado}`] : []),
-      `Teléfono: ${this.telefono}`,
+      `Teléfono: ${this.telefono || 'Cifrado guardado (sin cambios)'}`,
       `Fecha de registro: ${this.fechaRegistro} | Próximo pago: ${proximoPago}`,
     ];
 
@@ -198,7 +208,7 @@ export class RegistroUsuario implements OnInit {
     const payload = {
       nombre: (this.nombre ?? '').trim(),
       suscripcion: this.tipoSuscripcion as TipoSuscripcion,
-      telefono: this.telefono,
+      telefono: this.telefono || this.telefonoHashExistente,
       fechaRegistro: this.fechaRegistro,
       horarioEtiqueta: this.horarioSeleccionado || undefined,
     };

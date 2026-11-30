@@ -210,15 +210,26 @@ export class EntrenadoresService {
     datos: Omit<EntrenadorRegistro, 'id' | 'clientes' | 'estatus'>,
     archivos?: { ine?: File; curp?: File; cv?: File; foto?: File | null }
   ): Observable<EntrenadorRegistro> {
-    const body = {
-      nombre: datos.nombre,
-      especialidad: datos.especialidad,
-      telefono: datos.telefono,
-      edad: datos.edad,
-      experienciaAnios: datos.experiencia,
-    };
+    const telLimpio = (datos.telefono ?? '').trim();
+    const cifrarTel$ =
+      telLimpio && !/^[a-f0-9]{64}$/i.test(telLimpio)
+        ? from(hashSha256(telLimpio))
+        : of(telLimpio);
 
-    return this.http.post<any>(`${this.baseUrl}/entrenadores`, body, this.opciones).pipe(
+    return cifrarTel$.pipe(
+      switchMap((telefonoCifrado) =>
+        this.http.post<any>(
+          `${this.baseUrl}/entrenadores`,
+          {
+            nombre: datos.nombre,
+            especialidad: datos.especialidad,
+            telefono: telefonoCifrado,
+            edad: datos.edad,
+            experienciaAnios: datos.experiencia,
+          },
+          this.opciones
+        )
+      ),
       switchMap((res) => {
         const creado = this.normalizar({ ...datos, ...res });
         const creds = this.generarCredenciales(datos.nombre, datos.telefono);
@@ -286,15 +297,26 @@ export class EntrenadoresService {
     datos: Omit<EntrenadorRegistro, 'id' | 'clientes' | 'estatus'>,
     archivos?: { ine?: File; curp?: File; cv?: File; foto?: File | null }
   ): Observable<EntrenadorRegistro> {
-    const body = {
-      nombre: datos.nombre,
-      especialidad: datos.especialidad,
-      telefono: datos.telefono,
-      edad: datos.edad,
-      experienciaAnios: datos.experiencia,
-    };
+    const telLimpio = (datos.telefono ?? '').trim();
+    const cifrarTel$ =
+      telLimpio && !/^[a-f0-9]{64}$/i.test(telLimpio)
+        ? from(hashSha256(telLimpio))
+        : of(telLimpio);
 
-    return this.http.patch<any>(`${this.baseUrl}/entrenadores/${id}`, body, this.opciones).pipe(
+    return cifrarTel$.pipe(
+      switchMap((telefonoCifrado) =>
+        this.http.patch<any>(
+          `${this.baseUrl}/entrenadores/${id}`,
+          {
+            nombre: datos.nombre,
+            especialidad: datos.especialidad,
+            telefono: telefonoCifrado,
+            edad: datos.edad,
+            experienciaAnios: datos.experiencia,
+          },
+          this.opciones
+        )
+      ),
       switchMap((res) => {
         const actualizado = this.normalizar({ idEntrenador: id, ...datos, ...res });
         return forkJoin([

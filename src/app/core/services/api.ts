@@ -204,7 +204,22 @@ export class ApiService {
     especialidad?: string;
     telefono?: string;
   }): Observable<PerfilEntrenador> {
-    return this.http.patch<PerfilEntrenador>(`${this.baseUrl}/entrenador/perfil`, datos, this.opciones);
+    const tel = (datos.telefono ?? '').trim();
+    const prepararTel$ =
+      tel && !/^[a-f0-9]{64}$/i.test(tel) ? hashSha256(tel) : Promise.resolve(tel || undefined);
+
+    return from(prepararTel$).pipe(
+      switchMap((telefonoCifrado) =>
+        this.http.patch<PerfilEntrenador>(
+          `${this.baseUrl}/entrenador/perfil`,
+          {
+            ...datos,
+            ...(telefonoCifrado ? { telefono: telefonoCifrado } : {}),
+          },
+          this.opciones
+        )
+      )
+    );
   }
 
   restablecerPassword(token: string, nuevaPassword: string): Observable<{ mensaje: string }> {

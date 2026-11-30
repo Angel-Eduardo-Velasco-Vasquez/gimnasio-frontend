@@ -15,6 +15,7 @@ export class MiPerfil implements OnInit {
   nombreCompleto: string = '';
   especialidad: string = '';
   telefono: string = '';
+  telefonoHashExistente: string = '';
   estado: string = 'Activo';
   avisoNombre: string = '';
   avisoEspecialidad: string = '';
@@ -38,7 +39,14 @@ export class MiPerfil implements OnInit {
       next: (perfil) => {
         this.nombreCompleto = perfil.nombre ?? '';
         this.especialidad = (perfil.especialidad ?? '').slice(0, 30);
-        this.telefono = String(perfil.telefono ?? '').replace(/\D/g, '').slice(0, 10);
+        const telRaw = String(perfil.telefono ?? '').trim();
+        if (/^[a-f0-9]{64}$/i.test(telRaw)) {
+          this.telefonoHashExistente = telRaw;
+          this.telefono = '';
+        } else {
+          this.telefonoHashExistente = '';
+          this.telefono = telRaw.replace(/\D/g, '').slice(0, 10);
+        }
         this.estado = perfil.estado ? 'Activo' : 'Inactivo';
         this.clasesImpartidas = perfil.clasesImpartidas;
         this.evaluacionesRealizadas = perfil.evaluacionesRealizadas;
@@ -98,6 +106,8 @@ export class MiPerfil implements OnInit {
       this.avisoTelefono = 'Solo se permiten números (10 dígitos).';
     } else if (limpio.length > 0 && limpio.length < 10) {
       this.avisoTelefono = `Faltan ${10 - limpio.length} dígitos para completar los 10.`;
+    } else if (!limpio && !this.telefonoHashExistente) {
+      this.avisoTelefono = 'El teléfono es obligatorio (10 dígitos).';
     } else {
       this.avisoTelefono = '';
     }
@@ -112,7 +122,7 @@ export class MiPerfil implements OnInit {
       espVal.length <= 30 &&
       !palabrasEsp.some((p) => p.length > 20) &&
       !this.avisoEspecialidad;
-    const telOk = /^\d{10}$/.test(this.telefono);
+    const telOk = /^\d{10}$/.test(this.telefono) || (!this.telefono && !!this.telefonoHashExistente);
     return nombreOk && espOk && telOk;
   }
 
@@ -129,13 +139,20 @@ export class MiPerfil implements OnInit {
       .actualizarPerfil({
         nombre: this.nombreCompleto.trim(),
         especialidad: this.especialidad.trim(),
-        telefono: this.telefono
+        telefono: this.telefono || this.telefonoHashExistente
       })
       .subscribe({
         next: (actualizado) => {
           this.nombreCompleto = actualizado.nombre;
           this.especialidad = actualizado.especialidad;
-          this.telefono = actualizado.telefono;
+          const telResp = String(actualizado.telefono ?? '').trim();
+          if (/^[a-f0-9]{64}$/i.test(telResp)) {
+            this.telefonoHashExistente = telResp;
+            this.telefono = '';
+          } else {
+            this.telefonoHashExistente = '';
+            this.telefono = telResp.replace(/\D/g, '').slice(0, 10);
+          }
           this.guardando = false;
           this.mostrarConfirmacion = true;
           this.cdr.detectChanges();
