@@ -22,7 +22,7 @@ export interface EntrenadorRegistro {
 })
 export class EntrenadoresService {
   private http = inject(HttpClient);
-  private readonly url = 'https://gymsistema.onrender.com/backend/api/admin/entrenadores';
+  private readonly url = 'https://gymsistema.onrender.com/backend/api/entrenadores';
   private readonly opciones = { withCredentials: true };
 
   readonly entrenadores = signal<EntrenadorRegistro[]>([]);

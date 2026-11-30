@@ -19,7 +19,7 @@ export interface ClienteRegistro {
 })
 export class ClientesService {
   private http = inject(HttpClient);
-  private readonly url = 'https://gymsistema.onrender.com/backend/api/admin/clientes';
+  private readonly url = 'https://gymsistema.onrender.com/backend/api/clientes';
   private readonly opciones = { withCredentials: true };
 
   readonly clientes = signal<ClienteRegistro[]>([]);
