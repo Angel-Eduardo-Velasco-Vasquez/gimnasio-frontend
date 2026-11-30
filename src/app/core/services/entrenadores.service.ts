@@ -20,6 +20,7 @@ export interface EntrenadorRegistro {
     usuario: string;
     correo: string;
     passwordPlano: string;
+    errorCuenta?: string;
   };
 }
 
@@ -33,9 +34,23 @@ export class EntrenadoresService {
 
   readonly entrenadores = signal<EntrenadorRegistro[]>([]);
 
+  private extraerId(item: any): number {
+    const candidatos = [
+      item?.idEntrenador,
+      item?.id,
+      item?.id_entrenador,
+      item?.entrenadorId,
+    ];
+    for (const val of candidatos) {
+      const num = Number(val);
+      if (Number.isFinite(num) && num > 0) return num;
+    }
+    return 0;
+  }
+
   private normalizar(item: any): EntrenadorRegistro {
     return {
-      id: Number(item.idEntrenador ?? item.id),
+      id: this.extraerId(item),
       nombre: item.nombre ?? '',
       edad: Number(item.edad ?? 0),
       experiencia: Number(
@@ -81,8 +96,30 @@ export class EntrenadoresService {
   }
 
   cargar(): Observable<EntrenadorRegistro[]> {
-    return this.http.get<any[]>(`${this.baseUrl}/admin/entrenadores`, this.opciones).pipe(
-      map((lista) => (Array.isArray(lista) ? lista.map((e) => this.normalizar(e)) : [])),
+    return forkJoin({
+      admin: this.http
+        .get<any[]>(`${this.baseUrl}/admin/entrenadores`, this.opciones)
+        .pipe(catchError(() => of([]))),
+      crud: this.http
+        .get<any[]>(`${this.baseUrl}/entrenadores`, this.opciones)
+        .pipe(catchError(() => of([]))),
+    }).pipe(
+      map(({ admin, crud }) => {
+        const listaAdmin = Array.isArray(admin) ? admin : [];
+        const listaCrud = Array.isArray(crud) ? crud : [];
+        const origen = listaAdmin.length > 0 ? listaAdmin : listaCrud;
+
+        return origen.map((item) => {
+          const norm = this.normalizar(item);
+          if (norm.id > 0) return norm;
+          const match = listaCrud.find(
+            (c) =>
+              (c.telefono && c.telefono === item.telefono) ||
+              (c.nombre && c.nombre === item.nombre)
+          );
+          return { ...norm, id: this.extraerId(match) };
+        });
+      }),
       tap((lista) => this.entrenadores.set(lista))
     );
   }
@@ -122,7 +159,12 @@ export class EntrenadoresService {
             )
           ),
           map(() => creds),
-          catchError(() => of(undefined))
+          catchError((err) =>
+            of({
+              ...creds,
+              errorCuenta: err?.error?.error ?? `Error HTTP ${err?.status || 'al crear usuario'}`,
+            })
+          )
         );
 
         const subirDocs$ = forkJoin([
