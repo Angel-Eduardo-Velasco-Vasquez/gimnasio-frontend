@@ -1,4 +1,6 @@
-import { Injectable, signal } from '@angular/core';
+import { Injectable, inject, signal } from '@angular/core';
+import { HttpClient } from '@angular/common/http';
+import { Observable, map, tap } from 'rxjs';
 
 export type TipoSuscripcion = 'Mensual' | 'Trimestral' | 'Anual';
 
@@ -16,19 +18,32 @@ export interface ClienteRegistro {
   providedIn: 'root',
 })
 export class ClientesService {
-  private siguienteId = 2;
+  private http = inject(HttpClient);
+  private readonly url = 'https://gymsistema.onrender.com/backend/api/admin/clientes';
+  private readonly opciones = { withCredentials: true };
 
-  readonly clientes = signal<ClienteRegistro[]>([
-    {
-      id: 1,
-      nombre: 'Yescas Pacheco',
-      suscripcion: 'Mensual',
-      telefono: '9511234567',
-      fechaRegistro: '2026-09-15',
-      fechaPago: '15/10/2026',
-      estatus: 'Activo',
-    },
-  ]);
+  readonly clientes = signal<ClienteRegistro[]>([]);
+
+  private normalizar(item: any): ClienteRegistro {
+    const suscripcion = (item.suscripcion ?? 'Mensual') as TipoSuscripcion;
+    const fechaRegistro = item.fechaRegistro ?? new Date().toISOString().slice(0, 10);
+    return {
+      id: Number(item.idCliente ?? item.id),
+      nombre: item.nombre ?? '',
+      suscripcion,
+      telefono: item.telefono ?? '',
+      fechaRegistro,
+      fechaPago: item.fechaPago ?? this.calcularFechaPago(fechaRegistro, suscripcion),
+      estatus: item.estatus === 'Inactivo' ? 'Inactivo' : 'Activo',
+    };
+  }
+
+  cargar(): Observable<ClienteRegistro[]> {
+    return this.http.get<any[]>(this.url, this.opciones).pipe(
+      map((lista) => (Array.isArray(lista) ? lista.map((c) => this.normalizar(c)) : [])),
+      tap((lista) => this.clientes.set(lista))
+    );
+  }
 
   obtenerPorId(id: number): ClienteRegistro | undefined {
     return this.clientes().find((c) => c.id === id);
@@ -57,17 +72,15 @@ export class ClientesService {
     suscripcion: TipoSuscripcion;
     telefono: string;
     fechaRegistro: string;
-  }): void {
-    const nuevo: ClienteRegistro = {
-      id: this.siguienteId++,
-      nombre: datos.nombre,
-      suscripcion: datos.suscripcion,
-      telefono: datos.telefono,
-      fechaRegistro: datos.fechaRegistro,
+  }): Observable<ClienteRegistro> {
+    const body = {
+      ...datos,
       fechaPago: this.calcularFechaPago(datos.fechaRegistro, datos.suscripcion),
-      estatus: 'Activo',
     };
-    this.clientes.update((lista) => [...lista, nuevo]);
+    return this.http.post<any>(this.url, body, this.opciones).pipe(
+      map((res) => this.normalizar({ ...body, ...res })),
+      tap((creado) => this.clientes.update((lista) => [...lista, creado]))
+    );
   }
 
   actualizar(
@@ -78,24 +91,24 @@ export class ClientesService {
       telefono: string;
       fechaRegistro: string;
     }
-  ): void {
-    this.clientes.update((lista) =>
-      lista.map((c) =>
-        c.id === id
-          ? {
-              ...c,
-              nombre: datos.nombre,
-              suscripcion: datos.suscripcion,
-              telefono: datos.telefono,
-              fechaRegistro: datos.fechaRegistro,
-              fechaPago: this.calcularFechaPago(datos.fechaRegistro, datos.suscripcion),
-            }
-          : c
+  ): Observable<ClienteRegistro> {
+    const body = {
+      ...datos,
+      fechaPago: this.calcularFechaPago(datos.fechaRegistro, datos.suscripcion),
+    };
+    return this.http.put<any>(`${this.url}/${id}`, body, this.opciones).pipe(
+      map((res) => this.normalizar({ id, ...body, ...res })),
+      tap((actualizado) =>
+        this.clientes.update((lista) =>
+          lista.map((c) => (c.id === id ? actualizado : c))
+        )
       )
     );
   }
 
-  eliminar(id: number): void {
-    this.clientes.update((lista) => lista.filter((c) => c.id !== id));
+  eliminar(id: number): Observable<void> {
+    return this.http.delete<void>(`${this.url}/${id}`, this.opciones).pipe(
+      tap(() => this.clientes.update((lista) => lista.filter((c) => c.id !== id)))
+    );
   }
 }

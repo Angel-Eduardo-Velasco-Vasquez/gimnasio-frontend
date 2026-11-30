@@ -60,19 +60,29 @@ export class RegistroUsuario implements OnInit {
     if (!idParam) return;
 
     const id = Number(idParam);
-    const existente = this.clientesService.obtenerPorId(id);
-    if (!existente) {
-      this.router.navigate(['/clientes']);
-      return;
-    }
+    const cargarFormulario = () => {
+      const existente = this.clientesService.obtenerPorId(id);
+      if (!existente) {
+        this.router.navigate(['/clientes']);
+        return;
+      }
+      this.clienteId.set(id);
+      this.nombre = existente.nombre;
+      this.tipoSuscripcion = existente.suscripcion;
+      this.telefono = existente.telefono;
+      this.fechaRegistro = existente.fechaRegistro;
+      this.fechaMinima =
+        existente.fechaRegistro < this.fechaHoy ? existente.fechaRegistro : this.fechaHoy;
+    };
 
-    this.clienteId.set(id);
-    this.nombre = existente.nombre;
-    this.tipoSuscripcion = existente.suscripcion;
-    this.telefono = existente.telefono;
-    this.fechaRegistro = existente.fechaRegistro;
-    this.fechaMinima =
-      existente.fechaRegistro < this.fechaHoy ? existente.fechaRegistro : this.fechaHoy;
+    if (this.clientesService.clientes().length === 0) {
+      this.clientesService.cargar().subscribe({
+        next: () => cargarFormulario(),
+        error: () => this.router.navigate(['/clientes']),
+      });
+    } else {
+      cargarFormulario();
+    }
   }
 
   onTelefonoInput(evento: Event): void {
@@ -173,19 +183,29 @@ export class RegistroUsuario implements OnInit {
     };
 
     const id = this.clienteId();
-    if (id !== null) {
-      this.clientesService.actualizar(id, payload);
-      this.modal.set({
-        tipo: 'ok',
-        titulo: 'Usuario actualizado correctamente',
-      });
-    } else {
-      this.clientesService.agregar(payload);
-      this.modal.set({
-        tipo: 'ok',
-        titulo: 'Usuario agregado correctamente',
-      });
-    }
+    const peticion =
+      id !== null
+        ? this.clientesService.actualizar(id, payload)
+        : this.clientesService.agregar(payload);
+
+    peticion.subscribe({
+      next: () => {
+        this.modal.set({
+          tipo: 'ok',
+          titulo:
+            id !== null
+              ? 'Usuario actualizado correctamente'
+              : 'Usuario agregado correctamente',
+        });
+      },
+      error: (err) => {
+        this.modal.set({
+          tipo: 'error',
+          titulo: 'No se pudo guardar en el servidor',
+          detalles: [err.error?.error ?? `Error HTTP ${err.status || 'de red'}`],
+        });
+      },
+    });
   }
 
   limpiar(formulario: NgForm): void {

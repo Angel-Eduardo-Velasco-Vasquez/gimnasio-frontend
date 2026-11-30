@@ -71,24 +71,34 @@ export class AgregarEntrenador implements OnInit {
     if (!idParam) return;
 
     const id = Number(idParam);
-    const existente = this.entrenadoresService.obtenerPorId(id);
-    if (!existente) {
-      this.router.navigate(['/entrenadores']);
-      return;
-    }
+    const cargarFormulario = () => {
+      const existente = this.entrenadoresService.obtenerPorId(id);
+      if (!existente) {
+        this.router.navigate(['/entrenadores']);
+        return;
+      }
+      this.entrenadorId.set(id);
+      this.nombre = existente.nombre;
+      this.edad = existente.edad;
+      this.experiencia = existente.experiencia;
+      this.especialidad = existente.especialidad;
+      this.telefono = existente.telefono;
+      this.fotoPreview.set(existente.fotoPreview ?? null);
+      this.docsExistentes.set({
+        ine: existente.docIne,
+        curp: existente.docCurp,
+        cv: existente.docCv,
+      });
+    };
 
-    this.entrenadorId.set(id);
-    this.nombre = existente.nombre;
-    this.edad = existente.edad;
-    this.experiencia = existente.experiencia;
-    this.especialidad = existente.especialidad;
-    this.telefono = existente.telefono;
-    this.fotoPreview.set(existente.fotoPreview ?? null);
-    this.docsExistentes.set({
-      ine: existente.docIne,
-      curp: existente.docCurp,
-      cv: existente.docCv,
-    });
+    if (this.entrenadoresService.entrenadores().length === 0) {
+      this.entrenadoresService.cargar().subscribe({
+        next: () => cargarFormulario(),
+        error: () => this.router.navigate(['/entrenadores']),
+      });
+    } else {
+      cargarFormulario();
+    }
   }
 
   nombreDocumentoActual(doc: TipoDoc): string {
@@ -325,20 +335,37 @@ export class AgregarEntrenador implements OnInit {
       docCv: this.nombreDocumentoActual('cv'),
     };
 
+    const archivosAdjuntos = {
+      ine: this.archivos.ine,
+      curp: this.archivos.curp,
+      cv: this.archivos.cv,
+      foto: this.fotoArchivo,
+    };
+
     const id = this.entrenadorId();
-    if (id !== null) {
-      this.entrenadoresService.actualizar(id, payload);
-      this.modal.set({
-        tipo: 'ok',
-        titulo: 'Entrenador actualizado correctamente',
-      });
-    } else {
-      this.entrenadoresService.agregar(payload);
-      this.modal.set({
-        tipo: 'ok',
-        titulo: 'Entrenador agregado correctamente',
-      });
-    }
+    const peticion =
+      id !== null
+        ? this.entrenadoresService.actualizar(id, payload, archivosAdjuntos)
+        : this.entrenadoresService.agregar(payload, archivosAdjuntos);
+
+    peticion.subscribe({
+      next: () => {
+        this.modal.set({
+          tipo: 'ok',
+          titulo:
+            id !== null
+              ? 'Entrenador actualizado correctamente'
+              : 'Entrenador agregado correctamente',
+        });
+      },
+      error: (err) => {
+        this.modal.set({
+          tipo: 'error',
+          titulo: 'No se pudo guardar en el servidor',
+          detalles: [err.error?.error ?? `Error HTTP ${err.status || 'de red'}`],
+        });
+      },
+    });
   }
 
   limpiar(formulario: NgForm): void {

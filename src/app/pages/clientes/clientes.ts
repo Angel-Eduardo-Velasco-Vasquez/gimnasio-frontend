@@ -1,4 +1,4 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, OnInit, inject, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { BotonAtras } from '../../components/boton-atras/boton-atras';
 import { Sidebar } from '../../components/sidebar/sidebar';
@@ -10,13 +10,19 @@ import { ClientesService } from '../../core/services/clientes.service';
   templateUrl: './clientes.html',
   styleUrl: './clientes.css',
 })
-export class Clientes {
+export class Clientes implements OnInit {
   private router = inject(Router);
   private clientesService = inject(ClientesService);
 
   menuAbierto = signal(false);
   idAEliminar = signal<number | null>(null);
   clientes = this.clientesService.clientes;
+
+  ngOnInit(): void {
+    this.clientesService.cargar().subscribe({
+      error: (err) => console.error('Error al cargar clientes:', err),
+    });
+  }
 
   editar(id: number): void {
     this.router.navigate(['/clientes/editar', id]);
@@ -33,7 +39,12 @@ export class Clientes {
   confirmarEliminar(): void {
     const id = this.idAEliminar();
     if (id === null) return;
-    this.clientesService.eliminar(id);
-    this.idAEliminar.set(null);
+    this.clientesService.eliminar(id).subscribe({
+      next: () => this.idAEliminar.set(null),
+      error: (err) => {
+        console.error('Error al eliminar cliente:', err);
+        this.idAEliminar.set(null);
+      },
+    });
   }
 }
