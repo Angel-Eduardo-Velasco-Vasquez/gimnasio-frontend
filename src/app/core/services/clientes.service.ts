@@ -285,8 +285,53 @@ export class ClientesService {
     );
   }
 
-  eliminar(id: number): Observable<void> {
-    return this.http.delete<void>(`${this.baseUrl}/clientes/${id}`, this.opciones).pipe(
+  eliminar(id: number): Observable<unknown> {
+    const limpiarInscripciones$ = this.http
+      .get<any[]>(`${this.baseUrl}/inscripciones`, this.opciones)
+      .pipe(
+        switchMap((lista) => {
+          const propias = Array.isArray(lista)
+            ? lista.filter((i) => Number(i.idCliente) === id)
+            : [];
+          if (propias.length === 0) return of([]);
+          return forkJoin(
+            propias.map((i) =>
+              this.http
+                .delete(
+                  `${this.baseUrl}/inscripciones?cliente=${id}&horario=${i.idHorario}&sesion=${i.idSesion}`,
+                  this.opciones
+                )
+                .pipe(catchError(() => of(null)))
+            )
+          );
+        }),
+        catchError(() => of([]))
+      );
+
+    const limpiarSuscripciones$ = this.http
+      .get<any[]>(`${this.baseUrl}/suscripciones`, this.opciones)
+      .pipe(
+        switchMap((lista) => {
+          const propias = Array.isArray(lista)
+            ? lista.filter((s) => Number(s.idCliente) === id)
+            : [];
+          if (propias.length === 0) return of([]);
+          return forkJoin(
+            propias.map((s) =>
+              this.http
+                .delete(
+                  `${this.baseUrl}/suscripciones/${s.idSuscripcion ?? s.id}`,
+                  this.opciones
+                )
+                .pipe(catchError(() => of(null)))
+            )
+          );
+        }),
+        catchError(() => of([]))
+      );
+
+    return forkJoin([limpiarInscripciones$, limpiarSuscripciones$]).pipe(
+      switchMap(() => this.http.delete<void>(`${this.baseUrl}/clientes/${id}`, this.opciones)),
       tap(() => this.clientes.update((lista) => lista.filter((c) => c.id !== id)))
     );
   }
