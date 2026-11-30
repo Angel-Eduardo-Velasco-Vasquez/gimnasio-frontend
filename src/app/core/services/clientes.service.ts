@@ -145,58 +145,98 @@ export class ClientesService {
   }
 
   private asignarClaseAleatoria(
-    idCliente: number
+    idCliente: number,
+    horarioEtiqueta?: string
   ): Observable<{ turno: string; entrenador: string } | undefined> {
     if (!idCliente) return of(undefined);
     return forkJoin({
       turnos: asegurarTurnosHoy(this.http, this.baseUrl, this.opciones),
+      entrenadoresAdmin: this.http
+        .get<any[]>(`${this.baseUrl}/admin/entrenadores`, this.opciones)
+        .pipe(catchError(() => of([]))),
+      entrenadoresCrud: this.http
+        .get<any[]>(`${this.baseUrl}/entrenadores`, this.opciones)
+        .pipe(catchError(() => of([]))),
       entrenadorSesiones: this.http
         .get<any[]>(`${this.baseUrl}/entrenador-sesiones`, this.opciones)
         .pipe(catchError(() => of([]))),
-      entrenadores: this.http
-        .get<any[]>(`${this.baseUrl}/admin/entrenadores`, this.opciones)
-        .pipe(catchError(() => of([]))),
     }).pipe(
-      switchMap(({ turnos, entrenadorSesiones, entrenadores }) => {
+      switchMap(({ turnos, entrenadoresAdmin, entrenadoresCrud, entrenadorSesiones }) => {
         if (!turnos.length) return of(undefined);
 
+        // Elegir el turno seleccionado por el usuario (o uno aleatorio si no se envió)
+        const elegida =
+          turnos.find((t) => t.etiqueta === horarioEtiqueta) ??
+          turnos[Math.floor(Math.random() * turnos.length)];
+
+        // Reunir todos los entrenadores activos y elegir uno realmente al azar
+        const origenEnt =
+          Array.isArray(entrenadoresAdmin) && entrenadoresAdmin.length > 0
+            ? entrenadoresAdmin
+            : Array.isArray(entrenadoresCrud)
+              ? entrenadoresCrud
+              : [];
+
+        const activos = origenEnt
+          .map((e) => {
+            const match = (Array.isArray(entrenadoresCrud) ? entrenadoresCrud : []).find(
+              (c) =>
+                (c.telefono && c.telefono === e.telefono) ||
+                (c.nombre && c.nombre === e.nombre)
+            );
+            const idEnt = Number(
+              e?.idEntrenador ?? e?.id ?? match?.idEntrenador ?? match?.id ?? 0
+            );
+            const activo = e?.estado !== false && e?.estatus !== 'Inactivo';
+            return { idEnt, nombre: e?.nombre ?? match?.nombre ?? 'Entrenador', activo };
+          })
+          .filter((e) => e.idEnt > 0 && e.activo);
+
         const listaES = Array.isArray(entrenadorSesiones) ? entrenadorSesiones : [];
-        const listaEnt = Array.isArray(entrenadores) ? entrenadores : [];
 
-        // Priorizar turnos que ya tienen entrenador asignado
-        const sesionesConEnt = new Set(listaES.map((es) => Number(es.idSesion)));
-        const candidatas = turnos.filter((t) => sesionesConEnt.has(t.idSesion));
-        const pool = candidatas.length > 0 ? candidatas : turnos;
-        const elegida = pool[Math.floor(Math.random() * pool.length)];
+        // Elegir entrenador aleatorio entre TODOS los activos (priorizando los que aún no están en ese turno o repartiendo parejo)
+        const elegidoEnt =
+          activos.length > 0
+            ? activos[Math.floor(Math.random() * activos.length)]
+            : null;
 
-        // Buscar el nombre del entrenador vinculado a esa sesión
-        const relacion = listaES.find((es) => Number(es.idSesion) === elegida.idSesion);
-        const idEntrenador = Number(relacion?.idEntrenador ?? 0);
-        const entObj = listaEnt.find(
-          (e) => Number(e.idEntrenador ?? e.id) === idEntrenador
+        const yaVinculado = elegidoEnt
+          ? listaES.some(
+              (es) =>
+                Number(es.idEntrenador) === elegidoEnt.idEnt &&
+                Number(es.idSesion) === elegida.idSesion
+            )
+          : true;
+
+        const vincularEnt$ =
+          elegidoEnt && !yaVinculado
+            ? this.http
+                .post(
+                  `${this.baseUrl}/entrenador-sesiones`,
+                  { idEntrenador: elegidoEnt.idEnt, idSesion: elegida.idSesion },
+                  this.opciones
+                )
+                .pipe(catchError(() => of(null)))
+            : of(null);
+
+        return vincularEnt$.pipe(
+          switchMap(() =>
+            this.http.post(
+              `${this.baseUrl}/inscripciones`,
+              {
+                idCliente,
+                idHorario: elegida.idHorario,
+                idSesion: elegida.idSesion,
+              },
+              this.opciones
+            )
+          ),
+          map(() => ({
+            turno: elegida.etiqueta,
+            entrenador: elegidoEnt?.nombre ?? 'Por asignar',
+          })),
+          catchError(() => of(undefined))
         );
-        const nombreEntrenador =
-          entObj?.nombre ??
-          relacion?.nombreEntrenador ??
-          (listaEnt[0]?.nombre ? `${listaEnt[0].nombre}` : 'Por asignar');
-
-        return this.http
-          .post(
-            `${this.baseUrl}/inscripciones`,
-            {
-              idCliente,
-              idHorario: elegida.idHorario,
-              idSesion: elegida.idSesion,
-            },
-            this.opciones
-          )
-          .pipe(
-            map(() => ({
-              turno: elegida.etiqueta,
-              entrenador: nombreEntrenador,
-            })),
-            catchError(() => of(undefined))
-          );
       }),
       catchError(() => of(undefined))
     );
@@ -207,6 +247,7 @@ export class ClientesService {
     suscripcion: TipoSuscripcion;
     telefono: string;
     fechaRegistro: string;
+    horarioEtiqueta?: string;
   }): Observable<ClienteRegistro> {
     return this.resolverIdMembresia(datos.suscripcion).pipe(
       switchMap((idMembresia) =>
@@ -226,7 +267,7 @@ export class ClientesService {
           ...res,
           idCliente: this.extraerId(res),
         });
-        return this.asignarClaseAleatoria(creado.id).pipe(
+        return this.asignarClaseAleatoria(creado.id, datos.horarioEtiqueta).pipe(
           map((asignacionTurno) => ({
             ...creado,
             asignacionTurno,

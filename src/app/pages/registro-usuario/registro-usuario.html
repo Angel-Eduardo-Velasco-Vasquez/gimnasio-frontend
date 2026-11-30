@@ -50,6 +50,26 @@
         }
       </div>
 
+      @if (!esEdicion) {
+        <div class="campo" [class.campo-invalido]="errores()['horario']">
+          <label for="horario">Horario de entrenamiento:</label>
+          <select
+            id="horario"
+            name="horario"
+            [(ngModel)]="horarioSeleccionado"
+            (ngModelChange)="validarCampo('horario')"
+          >
+            <option value="" disabled>Seleccione un horario</option>
+            @for (h of horariosDisponibles; track h) {
+              <option [value]="h">{{ h }}</option>
+            }
+          </select>
+          @if (errores()['horario']) {
+            <span class="error-texto">{{ errores()['horario'] }}</span>
+          }
+        </div>
+      }
+
       <div class="campo" [class.campo-invalido]="errores()['telefono']">
         <label for="telefono">Teléfono (10 dígitos México):</label>
         <input

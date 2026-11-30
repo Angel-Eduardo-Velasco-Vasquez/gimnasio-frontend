@@ -36,10 +36,17 @@ export class RegistroUsuario implements OnInit {
 
   nombre = '';
   tipoSuscripcion: TipoSuscripcion | '' = '';
+  horarioSeleccionado = '';
   telefono = '';
   fechaRegistro = '';
 
   tiposSuscripcion: TipoSuscripcion[] = ['Mensual', 'Trimestral', 'Anual'];
+  horariosDisponibles: string[] = [
+    'Turno 6:00 - 10:00',
+    'Turno 10:00 - 14:00',
+    'Turno 14:00 - 18:00',
+    'Turno 18:00 - 22:00',
+  ];
   errores = signal<Record<string, string>>({});
   private limpiando = false;
 
@@ -120,6 +127,12 @@ export class RegistroUsuario implements OnInit {
       }
     }
 
+    if (campo === 'horario') {
+      if (!this.esEdicion && !this.horariosDisponibles.includes(this.horarioSeleccionado)) {
+        actual['horario'] = 'Selecciona un horario de entrenamiento.';
+      }
+    }
+
     if (campo === 'telefono') {
       const valor = (this.telefono ?? '').trim();
       if (!valor) {
@@ -148,6 +161,7 @@ export class RegistroUsuario implements OnInit {
     const camposValidos = [
       this.validarCampo('nombre'),
       this.validarCampo('tipoSuscripcion'),
+      this.validarCampo('horario'),
       this.validarCampo('telefono'),
       this.validarCampo('fechaRegistro'),
     ].every(Boolean);
@@ -163,18 +177,20 @@ export class RegistroUsuario implements OnInit {
 
     const suscripcion = this.tipoSuscripcion as TipoSuscripcion;
     const proximoPago = this.clientesService.calcularFechaPago(this.fechaRegistro, suscripcion);
+    const detalles = [
+      `Nombre: ${(this.nombre ?? '').trim()}`,
+      `Suscripción: ${suscripcion}`,
+      ...(!this.esEdicion ? [`Horario elegido: ${this.horarioSeleccionado}`] : []),
+      `Teléfono: ${this.telefono}`,
+      `Fecha de registro: ${this.fechaRegistro} | Próximo pago: ${proximoPago}`,
+    ];
 
     this.modal.set({
       tipo: 'confirmar',
       titulo: this.esEdicion
         ? '¿Confirmar cambios del usuario?'
         : '¿Confirmar registro de usuario?',
-      detalles: [
-        `Nombre: ${(this.nombre ?? '').trim()}`,
-        `Suscripción: ${suscripcion}`,
-        `Teléfono: ${this.telefono}`,
-        `Fecha de registro: ${this.fechaRegistro} | Próximo pago: ${proximoPago}`,
-      ],
+      detalles,
     });
   }
 
@@ -184,6 +200,7 @@ export class RegistroUsuario implements OnInit {
       suscripcion: this.tipoSuscripcion as TipoSuscripcion,
       telefono: this.telefono,
       fechaRegistro: this.fechaRegistro,
+      horarioEtiqueta: this.horarioSeleccionado || undefined,
     };
 
     const id = this.clienteId();
@@ -224,11 +241,13 @@ export class RegistroUsuario implements OnInit {
     formulario.resetForm({
       nombre: '',
       tipoSuscripcion: '',
+      horario: '',
       telefono: '',
       fechaRegistro: '',
     });
     this.nombre = '';
     this.tipoSuscripcion = '';
+    this.horarioSeleccionado = '';
     this.telefono = '';
     this.fechaRegistro = '';
     this.errores.set({});
