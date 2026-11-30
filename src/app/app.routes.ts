@@ -15,7 +15,7 @@ import { authGuard } from './core/guards/auth.guard';
 import { guestGuard } from './core/guards/guest.guard';
 
 export const routes: Routes = [
-  { path: '', redirectTo: 'principal', pathMatch: 'full' },
+  { path: '', redirectTo: 'login', pathMatch: 'full' },
   { path: 'login', redirectTo: 'principal', pathMatch: 'full' },
   { path: 'restablecer', component: Restablecer },
 
