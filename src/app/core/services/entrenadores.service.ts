@@ -2,6 +2,7 @@ import { Injectable, inject, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable, catchError, forkJoin, from, map, of, switchMap, tap } from 'rxjs';
 import { hashSha256 } from '../utils/crypto.util';
+import { asegurarTurnosHoy } from '../utils/turnos-gym.util';
 
 export interface EntrenadorRegistro {
   id: number;
@@ -174,7 +175,26 @@ export class EntrenadoresService {
           this.subirDocumento(creado.id, 'CV', archivos?.cv),
         ]);
 
-        return forkJoin({ credenciales: crearCuenta$, docs: subirDocs$ }).pipe(
+        const asignarTurno$ = asegurarTurnosHoy(this.http, this.baseUrl, this.opciones).pipe(
+          switchMap((turnos) => {
+            if (!turnos.length || !creado.id) return of(null);
+            const elegida = turnos[(creado.id - 1) % turnos.length];
+            return this.http
+              .post(
+                `${this.baseUrl}/entrenador-sesiones`,
+                { idEntrenador: creado.id, idSesion: elegida.idSesion },
+                this.opciones
+              )
+              .pipe(catchError(() => of(null)));
+          }),
+          catchError(() => of(null))
+        );
+
+        return forkJoin({
+          credenciales: crearCuenta$,
+          docs: subirDocs$,
+          turno: asignarTurno$,
+        }).pipe(
           map(({ credenciales }) => ({
             ...creado,
             credencialesGeneradas: credenciales,
