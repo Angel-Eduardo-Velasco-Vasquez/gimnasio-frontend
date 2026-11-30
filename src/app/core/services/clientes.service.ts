@@ -376,7 +376,7 @@ export class ClientesService {
       );
 
     const limpiarEvaluaciones$ = this.http
-      .get<any>(`${this.baseUrl}/entrenador/evaluaciones?cliente=${id}`, this.opciones)
+      .get<any>(`${this.baseUrl}/evaluaciones?cliente=${id}`, this.opciones)
       .pipe(
         switchMap((res) => {
           const evals = Array.isArray(res?.evaluaciones)
@@ -389,7 +389,7 @@ export class ClientesService {
             evals.map((ev: any) =>
               this.http
                 .delete(
-                  `${this.baseUrl}/entrenador/evaluaciones/${ev.idEvaluacion ?? ev.id}`,
+                  `${this.baseUrl}/evaluaciones/${ev.idEvaluacion ?? ev.id}`,
                   this.opciones
                 )
                 .pipe(catchError(() => of(null)))

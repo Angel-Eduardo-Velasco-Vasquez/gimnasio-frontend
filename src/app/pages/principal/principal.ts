@@ -1,7 +1,9 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
+import { HttpClient } from '@angular/common/http';
 import { Router } from '@angular/router';
+import { catchError, forkJoin, map, of, switchMap } from 'rxjs';
 import { Sidebar } from '../../components/sidebar/sidebar';
-import { AfluenciaHora, ApiService } from '../../core/services/api';
+import { ApiService } from '../../core/services/api';
 
 interface BarraHorario {
   label: string;
@@ -21,6 +23,9 @@ interface BarraHorario {
 export class Principal implements OnInit {
   private router = inject(Router);
   private api = inject(ApiService);
+  private http = inject(HttpClient);
+  private readonly baseUrl = 'https://gymsistema.onrender.com/backend/api';
+  private readonly opciones = { withCredentials: true };
 
   menuAbierto = signal(false);
 
@@ -39,35 +44,138 @@ export class Principal implements OnInit {
   ]);
 
   ngOnInit(): void {
-    this.api.getAdminResumen().subscribe({
-      next: (res) => {
-        const ingresos = Number(res.ingresosMes ?? 0).toLocaleString('es-MX');
-        this.estadisticas.set([
-          { valor: String(res.usuariosActivos ?? 0), etiqueta: 'Usuarios activos', icono: '👤' },
-          { valor: String(res.entrenadoresActivos ?? 0), etiqueta: 'Entrenadores activos', icono: '🏋️' },
-          { valor: `$${ingresos}`, etiqueta: 'Ingresos del mes', icono: '📈' },
-          { valor: String(res.membresiasPorVencer ?? 0), etiqueta: 'Membresías por vencer', icono: '📅' },
-        ]);
-      },
-      error: () => {},
-    });
+    forkJoin({
+      resumen: this.api.getAdminResumen().pipe(catchError(() => of(null))),
+      clientesAdmin: this.http
+        .get<any[]>(`${this.baseUrl}/admin/clientes`, this.opciones)
+        .pipe(catchError(() => of([]))),
+      clientesCrud: this.http
+        .get<any[]>(`${this.baseUrl}/clientes`, this.opciones)
+        .pipe(catchError(() => of([]))),
+      entrenadoresAdmin: this.http
+        .get<any[]>(`${this.baseUrl}/admin/entrenadores`, this.opciones)
+        .pipe(catchError(() => of([]))),
+      entrenadoresCrud: this.http
+        .get<any[]>(`${this.baseUrl}/entrenadores`, this.opciones)
+        .pipe(catchError(() => of([]))),
+      horarios: this.http
+        .get<any[]>(`${this.baseUrl}/horarios`, this.opciones)
+        .pipe(catchError(() => of([]))),
+      horarioSesiones: this.http
+        .get<any[]>(`${this.baseUrl}/horario-sesiones`, this.opciones)
+        .pipe(catchError(() => of([]))),
+    })
+      .pipe(
+        switchMap(
+          ({
+            resumen,
+            clientesAdmin,
+            clientesCrud,
+            entrenadoresAdmin,
+            entrenadoresCrud,
+            horarios,
+            horarioSesiones,
+          }) => {
+            const listaClientes =
+              Array.isArray(clientesAdmin) && clientesAdmin.length > 0
+                ? clientesAdmin
+                : Array.isArray(clientesCrud)
+                  ? clientesCrud
+                  : [];
+            const clientesActivos = listaClientes.filter(
+              (c) => c.estatus !== 'Inactivo' && c.estado !== false
+            );
+            const idsClientesActivos = new Set(
+              clientesActivos
+                .map((c) => Number(c.idCliente ?? c.id ?? 0))
+                .filter((id) => id > 0)
+            );
 
-    this.api.getAdminAfluencia().subscribe({
-      next: (lista) => this.actualizarGrafica(lista ?? []),
-      error: () => {},
-    });
+            const listaEntrenadores =
+              Array.isArray(entrenadoresAdmin) && entrenadoresAdmin.length > 0
+                ? entrenadoresAdmin
+                : Array.isArray(entrenadoresCrud)
+                  ? entrenadoresCrud
+                  : [];
+            const entrenadoresActivos = listaEntrenadores.filter(
+              (e) => e.estatus !== 'Inactivo' && e.estado !== false
+            );
+
+            const ingresos = Number(resumen?.ingresosMes ?? 0).toLocaleString('es-MX');
+            this.estadisticas.set([
+              {
+                valor: String(clientesActivos.length),
+                etiqueta: 'Usuarios activos',
+                icono: '👤',
+              },
+              {
+                valor: String(entrenadoresActivos.length),
+                etiqueta: 'Entrenadores activos',
+                icono: '🏋️',
+              },
+              { valor: `$${ingresos}`, etiqueta: 'Ingresos del mes', icono: '📈' },
+              {
+                valor: String(resumen?.membresiasPorVencer ?? 0),
+                etiqueta: 'Membresías por vencer',
+                icono: '📅',
+              },
+            ]);
+
+            const listaHorarios = Array.isArray(horarios) ? horarios : [];
+            const paresHS = Array.isArray(horarioSesiones) ? horarioSesiones : [];
+
+            if (paresHS.length === 0) {
+              return of([]);
+            }
+
+            return forkJoin(
+              paresHS.map((p) => {
+                const horarioObj = listaHorarios.find(
+                  (h) => Number(h.idHorario) === Number(p.idHorario)
+                );
+                const hora = this.extraerHora(horarioObj?.fechaHora ?? '');
+                return this.http
+                  .get<any[]>(
+                    `${this.baseUrl}/inscripciones?horario=${p.idHorario}&sesion=${p.idSesion}`,
+                    this.opciones
+                  )
+                  .pipe(
+                    map((ins) => ({
+                      hora,
+                      idsActivos: (Array.isArray(ins) ? ins : [])
+                        .map((i) => Number(i.idCliente ?? i.id ?? 0))
+                        .filter((idC) => idsClientesActivos.has(idC)),
+                    })),
+                    catchError(() => of({ hora, idsActivos: [] as number[] }))
+                  );
+              })
+            );
+          }
+        )
+      )
+      .subscribe({
+        next: (bloques) => this.actualizarGraficaSincronizada(bloques),
+        error: () => {},
+      });
   }
 
-  private actualizarGrafica(lista: AfluenciaHora[]): void {
+  private actualizarGraficaSincronizada(
+    bloques: Array<{ hora: number; idsActivos: number[] }>
+  ): void {
     const rangos = this.afluencia().map((r) => ({ ...r, inscritos: 0, porcentaje: 0 }));
+    const setsPorRango = rangos.map(() => new Set<number>());
 
-    for (const item of lista) {
-      const hora = this.extraerHora(item.hora);
-      const cantidad = Number(item.inscritos) || 0;
-      const bloque = rangos.find((r) => hora >= r.inicio && hora < r.fin);
-      if (bloque) {
-        bloque.inscritos += cantidad;
+    for (const item of bloques) {
+      const idx = rangos.findIndex((r) => item.hora >= r.inicio && item.hora < r.fin);
+      if (idx !== -1) {
+        for (const idC of item.idsActivos) {
+          setsPorRango[idx].add(idC);
+        }
       }
+    }
+
+    for (let i = 0; i < rangos.length; i++) {
+      rangos[i].inscritos = setsPorRango[i].size;
     }
 
     const maximo = Math.max(...rangos.map((r) => r.inscritos), 0);
