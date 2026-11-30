@@ -44,27 +44,6 @@ export class EntrenadoresService {
     };
   }
 
-  private construirFormData(
-    datos: Omit<EntrenadorRegistro, 'id' | 'clientes' | 'estatus'>,
-    archivos?: { ine?: File; curp?: File; cv?: File; foto?: File | null }
-  ): FormData {
-    const fd = new FormData();
-    fd.append('nombre', datos.nombre);
-    fd.append('edad', String(datos.edad));
-    fd.append('experiencia', String(datos.experiencia));
-    fd.append('especialidad', datos.especialidad);
-    fd.append('telefono', datos.telefono);
-    fd.append('docIne', datos.docIne);
-    fd.append('docCurp', datos.docCurp);
-    fd.append('docCv', datos.docCv);
-
-    if (archivos?.ine) fd.append('ine', archivos.ine);
-    if (archivos?.curp) fd.append('curp', archivos.curp);
-    if (archivos?.cv) fd.append('cv', archivos.cv);
-    if (archivos?.foto) fd.append('foto', archivos.foto);
-    return fd;
-  }
-
   cargar(): Observable<EntrenadorRegistro[]> {
     return this.http.get<any[]>(this.url, this.opciones).pipe(
       map((lista) => (Array.isArray(lista) ? lista.map((e) => this.normalizar(e)) : [])),
@@ -78,10 +57,19 @@ export class EntrenadoresService {
 
   agregar(
     datos: Omit<EntrenadorRegistro, 'id' | 'clientes' | 'estatus'>,
-    archivos?: { ine?: File; curp?: File; cv?: File; foto?: File | null }
+    _archivos?: { ine?: File; curp?: File; cv?: File; foto?: File | null }
   ): Observable<EntrenadorRegistro> {
-    const fd = this.construirFormData(datos, archivos);
-    return this.http.post<any>(this.url, fd, this.opciones).pipe(
+    const body = {
+      nombre: datos.nombre,
+      edad: datos.edad,
+      experiencia: datos.experiencia,
+      especialidad: datos.especialidad,
+      telefono: datos.telefono,
+      docIne: datos.docIne,
+      docCurp: datos.docCurp,
+      docCv: datos.docCv,
+    };
+    return this.http.post<any>(this.url, body, this.opciones).pipe(
       map((res) => this.normalizar({ ...datos, ...res })),
       tap((creado) => this.entrenadores.update((lista) => [...lista, creado]))
     );
@@ -90,10 +78,19 @@ export class EntrenadoresService {
   actualizar(
     id: number,
     datos: Omit<EntrenadorRegistro, 'id' | 'clientes' | 'estatus'>,
-    archivos?: { ine?: File; curp?: File; cv?: File; foto?: File | null }
+    _archivos?: { ine?: File; curp?: File; cv?: File; foto?: File | null }
   ): Observable<EntrenadorRegistro> {
-    const fd = this.construirFormData(datos, archivos);
-    return this.http.put<any>(`${this.url}/${id}`, fd, this.opciones).pipe(
+    const body = {
+      nombre: datos.nombre,
+      edad: datos.edad,
+      experiencia: datos.experiencia,
+      especialidad: datos.especialidad,
+      telefono: datos.telefono,
+      docIne: datos.docIne,
+      docCurp: datos.docCurp,
+      docCv: datos.docCv,
+    };
+    return this.http.put<any>(`${this.url}/${id}`, body, this.opciones).pipe(
       map((res) => this.normalizar({ id, ...datos, ...res })),
       tap((actualizado) =>
         this.entrenadores.update((lista) =>
