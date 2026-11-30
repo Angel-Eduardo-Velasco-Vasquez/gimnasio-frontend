@@ -13,6 +13,10 @@ export interface ClienteRegistro {
   fechaRegistro: string; // YYYY-MM-DD
   fechaPago: string;     // DD/MM/YYYY
   estatus: 'Activo' | 'Inactivo';
+  asignacionTurno?: {
+    turno: string;
+    entrenador: string;
+  };
 }
 
 @Injectable({
@@ -138,12 +142,42 @@ export class ClientesService {
     );
   }
 
-  private asignarClaseAleatoria(idCliente: number): Observable<unknown> {
-    if (!idCliente) return of(null);
-    return asegurarTurnosHoy(this.http, this.baseUrl, this.opciones).pipe(
-      switchMap((turnos) => {
-        if (!turnos.length) return of(null);
-        const elegida = turnos[Math.floor(Math.random() * turnos.length)];
+  private asignarClaseAleatoria(
+    idCliente: number
+  ): Observable<{ turno: string; entrenador: string } | undefined> {
+    if (!idCliente) return of(undefined);
+    return forkJoin({
+      turnos: asegurarTurnosHoy(this.http, this.baseUrl, this.opciones),
+      entrenadorSesiones: this.http
+        .get<any[]>(`${this.baseUrl}/entrenador-sesiones`, this.opciones)
+        .pipe(catchError(() => of([]))),
+      entrenadores: this.http
+        .get<any[]>(`${this.baseUrl}/admin/entrenadores`, this.opciones)
+        .pipe(catchError(() => of([]))),
+    }).pipe(
+      switchMap(({ turnos, entrenadorSesiones, entrenadores }) => {
+        if (!turnos.length) return of(undefined);
+
+        const listaES = Array.isArray(entrenadorSesiones) ? entrenadorSesiones : [];
+        const listaEnt = Array.isArray(entrenadores) ? entrenadores : [];
+
+        // Priorizar turnos que ya tienen entrenador asignado
+        const sesionesConEnt = new Set(listaES.map((es) => Number(es.idSesion)));
+        const candidatas = turnos.filter((t) => sesionesConEnt.has(t.idSesion));
+        const pool = candidatas.length > 0 ? candidatas : turnos;
+        const elegida = pool[Math.floor(Math.random() * pool.length)];
+
+        // Buscar el nombre del entrenador vinculado a esa sesión
+        const relacion = listaES.find((es) => Number(es.idSesion) === elegida.idSesion);
+        const idEntrenador = Number(relacion?.idEntrenador ?? 0);
+        const entObj = listaEnt.find(
+          (e) => Number(e.idEntrenador ?? e.id) === idEntrenador
+        );
+        const nombreEntrenador =
+          entObj?.nombre ??
+          relacion?.nombreEntrenador ??
+          (listaEnt[0]?.nombre ? `${listaEnt[0].nombre}` : 'Por asignar');
+
         return this.http
           .post(
             `${this.baseUrl}/inscripciones`,
@@ -154,9 +188,15 @@ export class ClientesService {
             },
             this.opciones
           )
-          .pipe(catchError(() => of(null)));
+          .pipe(
+            map(() => ({
+              turno: elegida.etiqueta,
+              entrenador: nombreEntrenador,
+            })),
+            catchError(() => of(undefined))
+          );
       }),
-      catchError(() => of(null))
+      catchError(() => of(undefined))
     );
   }
 
@@ -184,7 +224,12 @@ export class ClientesService {
           ...res,
           idCliente: this.extraerId(res),
         });
-        return this.asignarClaseAleatoria(creado.id).pipe(map(() => creado));
+        return this.asignarClaseAleatoria(creado.id).pipe(
+          map((asignacionTurno) => ({
+            ...creado,
+            asignacionTurno,
+          }))
+        );
       }),
       tap((creado) => this.clientes.update((lista) => [...lista, creado]))
     );

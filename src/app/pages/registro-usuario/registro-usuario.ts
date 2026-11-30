@@ -193,13 +193,20 @@ export class RegistroUsuario implements OnInit {
         : this.clientesService.agregar(payload);
 
     peticion.subscribe({
-      next: () => {
+      next: (guardado) => {
+        const asig = guardado?.asignacionTurno;
         this.modal.set({
           tipo: 'ok',
           titulo:
             id !== null
               ? 'Usuario actualizado correctamente'
               : 'Usuario agregado correctamente',
+          detalles: asig
+            ? [
+                `Horario asignado: ${asig.turno}`,
+                `Entrenador asignado: ${asig.entrenador}`,
+              ]
+            : undefined,
         });
       },
       error: (err) => {
