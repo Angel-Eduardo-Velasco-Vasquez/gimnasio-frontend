@@ -1,6 +1,7 @@
 import { Injectable, inject, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
-import { Observable, map, tap } from 'rxjs';
+import { Observable, catchError, forkJoin, from, map, of, switchMap, tap } from 'rxjs';
+import { hashSha256 } from '../utils/crypto.util';
 
 export interface EntrenadorRegistro {
   id: number;
@@ -15,6 +16,11 @@ export interface EntrenadorRegistro {
   docIne: string;
   docCurp: string;
   docCv: string;
+  credencialesGeneradas?: {
+    usuario: string;
+    correo: string;
+    passwordPlano: string;
+  };
 }
 
 @Injectable({
@@ -22,7 +28,7 @@ export interface EntrenadorRegistro {
 })
 export class EntrenadoresService {
   private http = inject(HttpClient);
-  private readonly url = 'https://gymsistema.onrender.com/backend/api/entrenadores';
+  private readonly baseUrl = 'https://gymsistema.onrender.com/backend/api';
   private readonly opciones = { withCredentials: true };
 
   readonly entrenadores = signal<EntrenadorRegistro[]>([]);
@@ -32,40 +38,50 @@ export class EntrenadoresService {
       id: Number(item.idEntrenador ?? item.id),
       nombre: item.nombre ?? '',
       edad: Number(item.edad ?? 0),
-      experiencia: Number(item.experienciaAnios ?? item.aniosExperiencia ?? item.experiencia ?? 0),
+      experiencia: Number(
+        item.tiempoActivoAnios ?? item.experienciaAnios ?? item.experiencia ?? 0
+      ),
       especialidad: item.especialidad ?? '',
       telefono: item.telefono ?? '',
       clientes: Number(item.clientes ?? 0),
-      estatus: item.estatus === 'Inactivo' ? 'Inactivo' : 'Activo',
-      fotoPreview: item.fotoPreview ?? item.fotoUrl ?? item.foto ?? null,
-      docIne: item.docIne ?? item.ine ?? 'INE.pdf',
-      docCurp: item.docCurp ?? item.curp ?? 'CURP.pdf',
-      docCv: item.docCv ?? item.cv ?? 'CV.pdf',
+      estatus: item.estatus === 'Inactivo' || item.estado === false ? 'Inactivo' : 'Activo',
+      fotoPreview: item.fotoPreview ?? item.fotoUrl ?? null,
+      docIne: item.docIne ?? 'INE.pdf',
+      docCurp: item.docCurp ?? 'CURP.pdf',
+      docCv: item.docCv ?? 'CV.pdf',
     };
   }
 
-  private construirPayload(datos: Omit<EntrenadorRegistro, 'id' | 'clientes' | 'estatus'>) {
-    return {
-      nombre: datos.nombre,
-      edad: datos.edad,
-      experiencia: datos.experiencia,
-      experienciaAnios: datos.experiencia,
-      aniosExperiencia: datos.experiencia,
-      especialidad: datos.especialidad,
-      telefono: datos.telefono,
-      docIne: datos.docIne,
-      docCurp: datos.docCurp,
-      docCv: datos.docCv,
-      ine: datos.docIne,
-      curp: datos.docCurp,
-      cv: datos.docCv,
-      foto: datos.fotoPreview ?? null,
-      fotoUrl: datos.fotoPreview ?? null,
-    };
+  private generarCredenciales(nombre: string, telefono: string) {
+    const limpio = nombre
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+      .replace(/[^a-z0-9\s]/g, '')
+      .trim();
+    const partes = limpio.split(/\s+/).filter(Boolean);
+    const sufijo = telefono.slice(-4) || String(Math.floor(1000 + Math.random() * 9000));
+    const baseUsuario =
+      partes.length >= 2 ? `${partes[0]}.${partes[1]}` : `${partes[0] ?? 'entrenador'}`;
+    const usuario = `${baseUsuario}.${sufijo}`.slice(0, 45);
+    const correo = `${usuario}@fitgym.com`;
+    const passwordPlano = `Gym${telefono.slice(-6).padStart(6, '0')}`;
+    return { usuario, correo, passwordPlano };
+  }
+
+  private subirDocumento(idEntrenador: number, tipo: 'INE' | 'CURP' | 'CV', archivo?: File) {
+    if (!archivo || !idEntrenador) return of(null);
+    const fd = new FormData();
+    fd.append('entrenador', String(idEntrenador));
+    fd.append('tipo', tipo);
+    fd.append('archivo', archivo);
+    return this.http
+      .post(`${this.baseUrl}/documentos`, fd, this.opciones)
+      .pipe(catchError(() => of(null)));
   }
 
   cargar(): Observable<EntrenadorRegistro[]> {
-    return this.http.get<any[]>(this.url, this.opciones).pipe(
+    return this.http.get<any[]>(`${this.baseUrl}/admin/entrenadores`, this.opciones).pipe(
       map((lista) => (Array.isArray(lista) ? lista.map((e) => this.normalizar(e)) : [])),
       tap((lista) => this.entrenadores.set(lista))
     );
@@ -77,11 +93,51 @@ export class EntrenadoresService {
 
   agregar(
     datos: Omit<EntrenadorRegistro, 'id' | 'clientes' | 'estatus'>,
-    _archivos?: { ine?: File; curp?: File; cv?: File; foto?: File | null }
+    archivos?: { ine?: File; curp?: File; cv?: File; foto?: File | null }
   ): Observable<EntrenadorRegistro> {
-    const body = this.construirPayload(datos);
-    return this.http.post<any>(this.url, body, this.opciones).pipe(
-      map((res) => this.normalizar({ ...datos, ...res })),
+    const body = {
+      nombre: datos.nombre,
+      especialidad: datos.especialidad,
+      telefono: datos.telefono,
+      edad: datos.edad,
+      experienciaAnios: datos.experiencia,
+    };
+
+    return this.http.post<any>(`${this.baseUrl}/entrenadores`, body, this.opciones).pipe(
+      switchMap((res) => {
+        const creado = this.normalizar({ ...datos, ...res });
+        const creds = this.generarCredenciales(datos.nombre, datos.telefono);
+
+        const crearCuenta$ = from(hashSha256(creds.passwordPlano)).pipe(
+          switchMap((passwordHash) =>
+            this.http.post(
+              `${this.baseUrl}/usuarios`,
+              {
+                usuario: creds.usuario,
+                correo: creds.correo,
+                password: passwordHash,
+                idEntrenador: creado.id,
+              },
+              this.opciones
+            )
+          ),
+          map(() => creds),
+          catchError(() => of(undefined))
+        );
+
+        const subirDocs$ = forkJoin([
+          this.subirDocumento(creado.id, 'INE', archivos?.ine),
+          this.subirDocumento(creado.id, 'CURP', archivos?.curp),
+          this.subirDocumento(creado.id, 'CV', archivos?.cv),
+        ]);
+
+        return forkJoin({ credenciales: crearCuenta$, docs: subirDocs$ }).pipe(
+          map(({ credenciales }) => ({
+            ...creado,
+            credencialesGeneradas: credenciales,
+          }))
+        );
+      }),
       tap((creado) => this.entrenadores.update((lista) => [...lista, creado]))
     );
   }
@@ -89,11 +145,25 @@ export class EntrenadoresService {
   actualizar(
     id: number,
     datos: Omit<EntrenadorRegistro, 'id' | 'clientes' | 'estatus'>,
-    _archivos?: { ine?: File; curp?: File; cv?: File; foto?: File | null }
+    archivos?: { ine?: File; curp?: File; cv?: File; foto?: File | null }
   ): Observable<EntrenadorRegistro> {
-    const body = this.construirPayload(datos);
-    return this.http.put<any>(`${this.url}/${id}`, body, this.opciones).pipe(
-      map((res) => this.normalizar({ id, ...datos, ...res })),
+    const body = {
+      nombre: datos.nombre,
+      especialidad: datos.especialidad,
+      telefono: datos.telefono,
+      edad: datos.edad,
+      experienciaAnios: datos.experiencia,
+    };
+
+    return this.http.patch<any>(`${this.baseUrl}/entrenadores/${id}`, body, this.opciones).pipe(
+      switchMap((res) => {
+        const actualizado = this.normalizar({ idEntrenador: id, ...datos, ...res });
+        return forkJoin([
+          this.subirDocumento(id, 'INE', archivos?.ine),
+          this.subirDocumento(id, 'CURP', archivos?.curp),
+          this.subirDocumento(id, 'CV', archivos?.cv),
+        ]).pipe(map(() => actualizado));
+      }),
       tap((actualizado) =>
         this.entrenadores.update((lista) =>
           lista.map((e) => (e.id === id ? { ...e, ...actualizado } : e))
@@ -103,7 +173,7 @@ export class EntrenadoresService {
   }
 
   eliminar(id: number): Observable<void> {
-    return this.http.delete<void>(`${this.url}/${id}`, this.opciones).pipe(
+    return this.http.delete<void>(`${this.baseUrl}/entrenadores/${id}`, this.opciones).pipe(
       tap(() => this.entrenadores.update((lista) => lista.filter((e) => e.id !== id)))
     );
   }

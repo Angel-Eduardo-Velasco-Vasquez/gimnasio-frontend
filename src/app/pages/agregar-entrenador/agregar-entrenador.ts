@@ -349,13 +349,21 @@ export class AgregarEntrenador implements OnInit {
         : this.entrenadoresService.agregar(payload, archivosAdjuntos);
 
     peticion.subscribe({
-      next: () => {
+      next: (guardado) => {
+        const creds = guardado.credencialesGeneradas;
         this.modal.set({
           tipo: 'ok',
           titulo:
             id !== null
               ? 'Entrenador actualizado correctamente'
               : 'Entrenador agregado correctamente',
+          detalles: creds
+            ? [
+                `Usuario de acceso: ${creds.usuario}`,
+                `Correo: ${creds.correo}`,
+                `Contraseña temporal: ${creds.passwordPlano}`,
+              ]
+            : undefined,
         });
       },
       error: (err) => {
