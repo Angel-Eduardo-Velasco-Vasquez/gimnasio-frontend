@@ -1,3 +1,4 @@
+import { BotonAtras } from '../../components/boton-atras/boton-atras';
 import { Component, inject, signal } from '@angular/core';
 import { FormsModule, NgForm } from '@angular/forms';
 import { Router } from '@angular/router';
@@ -10,7 +11,7 @@ interface Mensaje {
 
 @Component({
   selector: 'app-registro-usuario',
-  imports: [FormsModule, Sidebar],
+  imports: [FormsModule, Sidebar, BotonAtras],
   templateUrl: './registro-usuario.html',
   styleUrl: './registro-usuario.css',
 })

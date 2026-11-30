@@ -2,13 +2,14 @@
 
 <div class="pagina">
   <header class="encabezado">
+    <app-boton-atras ruta="/entrenadores" />
     <button class="hamburguesa" (click)="menuAbierto.set(true)" aria-label="Abrir menú">
       <span></span><span></span><span></span>
     </button>
     <h1 class="titulo">Agregar Entrenador</h1>
   </header>
 
-  <h2 class="subtitulo" style="display:inline-block; margin: 28px 0 20px;">Datos personales</h2>
+  <h2 class="subtitulo" style="display: inline-block; margin: 28px 0 20px">Datos personales</h2>
 
   <form #formulario="ngForm" class="formulario" (ngSubmit)="guardar()">
     <div class="grid-formulario">
@@ -25,7 +26,13 @@
 
         <div class="campo">
           <label for="experiencia">Experiencia (en años)</label>
-          <input id="experiencia" name="experiencia" type="number" min="0" [(ngModel)]="experiencia" />
+          <input
+            id="experiencia"
+            name="experiencia"
+            type="number"
+            min="0"
+            [(ngModel)]="experiencia"
+          />
         </div>
 
         <div class="campo">
@@ -42,12 +49,20 @@
       <div class="columna">
         <div class="campo">
           <label>INE</label>
-          <input type="file" accept=".pdf,.jpg,.jpeg,.png" (change)="elegirArchivo('ine', $event)" />
+          <input
+            type="file"
+            accept=".pdf,.jpg,.jpeg,.png"
+            (change)="elegirArchivo('ine', $event)"
+          />
         </div>
 
         <div class="campo">
           <label>CURP</label>
-          <input type="file" accept=".pdf,.jpg,.jpeg,.png" (change)="elegirArchivo('curp', $event)" />
+          <input
+            type="file"
+            accept=".pdf,.jpg,.jpeg,.png"
+            (change)="elegirArchivo('curp', $event)"
+          />
         </div>
 
         <div class="campo">

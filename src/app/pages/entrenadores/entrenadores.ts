@@ -1,3 +1,4 @@
+import { BotonAtras } from '../../components/boton-atras/boton-atras';
 import { Component, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Sidebar } from '../../components/sidebar/sidebar';
@@ -12,7 +13,7 @@ interface Entrenador {
 
 @Component({
   selector: 'app-entrenadores',
-  imports: [RouterLink, Sidebar],
+  imports: [RouterLink, Sidebar, BotonAtras],
   templateUrl: './entrenadores.html',
   styleUrl: './entrenadores.css',
 })

@@ -1,0 +1,25 @@
+:host {
+  display: inline-block;
+}
+
+.atras {
+  background: none;
+  border: none;
+  color: #0d47a1;
+  cursor: pointer;
+  padding: 4px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.2s ease;
+}
+
+.atras:hover {
+  background: rgba(13, 71, 161, 0.12);
+}
+
+.atras:focus-visible {
+  outline: 2px solid #0d47a1;
+  outline-offset: 2px;
+}

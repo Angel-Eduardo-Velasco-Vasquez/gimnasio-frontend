@@ -1,3 +1,4 @@
+import { BotonAtras } from '../../components/boton-atras/boton-atras';
 import { Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
@@ -5,7 +6,7 @@ import { ApiService } from '../../core/services/api';
 
 @Component({
   selector: 'app-restablecer',
-  imports: [FormsModule, RouterLink],
+  imports: [FormsModule, RouterLink, BotonAtras],
   templateUrl: './restablecer.html',
   styleUrl: './restablecer.css',
 })

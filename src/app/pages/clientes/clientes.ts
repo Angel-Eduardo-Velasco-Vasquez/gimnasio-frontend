@@ -1,3 +1,4 @@
+import { BotonAtras } from '../../components/boton-atras/boton-atras';
 import { Component, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Sidebar } from '../../components/sidebar/sidebar';
@@ -11,7 +12,7 @@ interface Cliente {
 
 @Component({
   selector: 'app-clientes',
-  imports: [RouterLink, Sidebar],
+  imports: [RouterLink, Sidebar, BotonAtras],
   templateUrl: './clientes.html',
   styleUrl: './clientes.css',
 })
