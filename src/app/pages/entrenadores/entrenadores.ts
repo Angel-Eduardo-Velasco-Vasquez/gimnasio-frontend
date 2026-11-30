@@ -1,15 +1,8 @@
+import { Component, inject, signal } from '@angular/core';
+import { Router, RouterLink } from '@angular/router';
 import { BotonAtras } from '../../components/boton-atras/boton-atras';
-import { Component, signal } from '@angular/core';
-import { RouterLink } from '@angular/router';
 import { Sidebar } from '../../components/sidebar/sidebar';
-
-interface Entrenador {
-  nombre: string;
-  tiempo: string;
-  especialidad: string;
-  clientes: number;
-  estatus: string;
-}
+import { EntrenadoresService } from '../../core/services/entrenadores.service';
 
 @Component({
   selector: 'app-entrenadores',
@@ -18,25 +11,29 @@ interface Entrenador {
   styleUrl: './entrenadores.css',
 })
 export class Entrenadores {
+  private router = inject(Router);
+  private entrenadoresService = inject(EntrenadoresService);
+
   menuAbierto = signal(false);
-  indiceAEliminar = signal<number | null>(null);
+  idAEliminar = signal<number | null>(null);
+  entrenadores = this.entrenadoresService.entrenadores;
 
-  entrenadores = signal<Entrenador[]>([
-    { nombre: 'Hany Rambod', tiempo: '25 años', especialidad: 'Culturistas', clientes: 6, estatus: 'Activo' },
-  ]);
-
-  pedirEliminar(indice: number) {
-    this.indiceAEliminar.set(indice);
+  editar(id: number): void {
+    this.router.navigate(['/entrenadores/editar', id]);
   }
 
-  cancelar() {
-    this.indiceAEliminar.set(null);
+  pedirEliminar(id: number): void {
+    this.idAEliminar.set(id);
   }
 
-  confirmarEliminar() {
-    const indice = this.indiceAEliminar();
-    if (indice === null) return;
-    this.entrenadores.update(lista => lista.filter((_, i) => i !== indice));
-    this.indiceAEliminar.set(null);
+  cancelar(): void {
+    this.idAEliminar.set(null);
+  }
+
+  confirmarEliminar(): void {
+    const id = this.idAEliminar();
+    if (id === null) return;
+    this.entrenadoresService.eliminar(id);
+    this.idAEliminar.set(null);
   }
 }

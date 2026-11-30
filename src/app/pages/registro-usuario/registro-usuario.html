@@ -6,51 +6,128 @@
     <button class="hamburguesa" (click)="menuAbierto.set(true)" aria-label="Abrir menú">
       <span></span><span></span><span></span>
     </button>
-    <h1 class="titulo">Administración de usuarios</h1>
+    <h1 class="titulo">{{ esEdicion ? 'Editar usuario' : 'Administración de usuarios' }}</h1>
   </header>
 
   <h2 class="subtitulo" style="display: inline-block; margin: 28px 0 20px">Información Personal</h2>
 
-  <form #formulario="ngForm" class="formulario" (ngSubmit)="guardar()" style="max-width: 720px">
+  <form #formulario="ngForm" class="formulario" (ngSubmit)="guardar()" style="max-width: 720px" novalidate>
     <div class="grid-formulario" style="grid-template-columns: 1fr">
-      <div class="campo">
+      <div class="campo" [class.campo-invalido]="errores()['nombre']">
         <label for="nombre">Nombre:</label>
-        <input id="nombre" name="nombre" type="text" [(ngModel)]="nombre" />
+        <input
+          id="nombre"
+          name="nombre"
+          type="text"
+          maxlength="45"
+          placeholder="Ej. Yescas Pacheco"
+          [(ngModel)]="nombre"
+          (ngModelChange)="validarCampo('nombre')"
+        />
+        @if (errores()['nombre']) {
+          <span class="error-texto">{{ errores()['nombre'] }}</span>
+        }
       </div>
 
-      <div class="campo">
+      <div class="campo" [class.campo-invalido]="errores()['tipoSuscripcion']">
         <label for="tipo">Tipo suscripción</label>
-        <select id="tipo" name="tipoSuscripcion" [(ngModel)]="tipoSuscripcion">
+        <select
+          id="tipo"
+          name="tipoSuscripcion"
+          [(ngModel)]="tipoSuscripcion"
+          (ngModelChange)="validarCampo('tipoSuscripcion')"
+        >
           <option value="" disabled>Seleccione una opción</option>
           @for (t of tiposSuscripcion; track t) {
             <option [value]="t">{{ t }}</option>
           }
         </select>
+        @if (errores()['tipoSuscripcion']) {
+          <span class="error-texto">{{ errores()['tipoSuscripcion'] }}</span>
+        }
       </div>
 
-      <div class="campo">
-        <label for="telefono">Teléfono:</label>
-        <input id="telefono" name="telefono" type="tel" [(ngModel)]="telefono" />
+      <div class="campo" [class.campo-invalido]="errores()['telefono']">
+        <label for="telefono">Teléfono (10 dígitos México):</label>
+        <input
+          id="telefono"
+          name="telefono"
+          type="tel"
+          inputmode="numeric"
+          maxlength="10"
+          placeholder="Ej. 9511234567"
+          [ngModel]="telefono"
+          (input)="onTelefonoInput($event)"
+        />
+        @if (errores()['telefono']) {
+          <span class="error-texto">{{ errores()['telefono'] }}</span>
+        }
       </div>
 
-      <div class="campo">
+      <div class="campo" [class.campo-invalido]="errores()['fechaRegistro']">
         <label for="fecha">Fecha de registro:</label>
-        <input id="fecha" name="fechaRegistro" type="date" [(ngModel)]="fechaRegistro" />
+        <input
+          id="fecha"
+          name="fechaRegistro"
+          type="date"
+          [min]="fechaMinima"
+          [(ngModel)]="fechaRegistro"
+          (ngModelChange)="validarCampo('fechaRegistro')"
+        />
+        @if (errores()['fechaRegistro']) {
+          <span class="error-texto">{{ errores()['fechaRegistro'] }}</span>
+        }
       </div>
     </div>
 
     <div class="botones">
-      <button type="submit" class="btn-verde">Agregar</button>
+      <button type="submit" class="btn-verde">{{ esEdicion ? 'Guardar cambios' : 'Agregar' }}</button>
       <button type="button" class="btn-rojo" (click)="limpiar(formulario)">Limpiar</button>
     </div>
   </form>
 </div>
 
-@if (mensaje(); as m) {
-  <div class="modal-fondo">
-    <div class="modal">
-      <button class="cerrar-modal" (click)="cerrarMensaje()">✕</button>
-      <h3 [class.error-texto]="m.tipo === 'error'">{{ m.texto }}</h3>
+@if (modal(); as m) {
+  <div class="modal-fondo" (click)="cerrarModal()">
+    <div class="modal" (click)="$event.stopPropagation()">
+      <button class="cerrar-modal" (click)="cerrarModal()" aria-label="Cerrar modal">✕</button>
+
+      @if (m.tipo === 'error') {
+        <div class="modal-icono error">⚠️</div>
+        <h3 class="error-titulo">{{ m.titulo }}</h3>
+        <ul class="lista-errores">
+          @for (item of m.detalles; track item) {
+            <li>{{ item }}</li>
+          }
+        </ul>
+        <div class="modal-botones">
+          <button type="button" class="btn-negro" (click)="cerrarModal()">Entendido</button>
+        </div>
+      }
+
+      @if (m.tipo === 'confirmar') {
+        <div class="modal-icono">📋</div>
+        <h3>{{ m.titulo }}</h3>
+        <ul class="lista-resumen">
+          @for (item of m.detalles; track item) {
+            <li>{{ item }}</li>
+          }
+        </ul>
+        <div class="modal-botones">
+          <button type="button" class="btn-rojo" (click)="cerrarModal()">Cancelar</button>
+          <button type="button" class="btn-verde" (click)="confirmarGuardado()">
+            Confirmar y guardar
+          </button>
+        </div>
+      }
+
+      @if (m.tipo === 'ok') {
+        <div class="modal-icono">✅</div>
+        <h3>{{ m.titulo }}</h3>
+        <div class="modal-botones">
+          <button type="button" class="btn-verde" (click)="cerrarModal()">Aceptar</button>
+        </div>
+      }
     </div>
   </div>
 }

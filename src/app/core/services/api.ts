@@ -58,6 +58,19 @@ export interface HistorialCliente {
   evaluaciones: RegistroEvaluacion[];
 }
 
+export interface ResumenAdmin {
+  usuariosActivos: number;
+  entrenadoresActivos: number;
+  ingresosMes: number;
+  membresiasPorVencer: number;
+}
+
+export interface AfluenciaHora {
+  hora: string | number;
+  inscritos: number;
+  asistieron: number;
+}
+
 export interface PerfilEntrenador {
   idEntrenador: number;
   nombre: string;
@@ -103,6 +116,15 @@ login(usuario: string, password: string, rol: 'ADMIN' | 'ENTRENADOR'): Observabl
 
   solicitarRestablecimiento(correo: string): Observable<any> {
     return this.http.post(`${this.baseUrl}/auth/solicitar-restablecimiento`, { correo }, this.opciones);
+  }
+
+  // --- ADMINISTRADOR ---
+  getAdminResumen(): Observable<ResumenAdmin> {
+    return this.http.get<ResumenAdmin>(`${this.baseUrl}/admin/resumen`, this.opciones);
+  }
+
+  getAdminAfluencia(): Observable<AfluenciaHora[]> {
+    return this.http.get<AfluenciaHora[]>(`${this.baseUrl}/admin/afluencia`, this.opciones);
   }
 
   // --- ENTRENADOR ---

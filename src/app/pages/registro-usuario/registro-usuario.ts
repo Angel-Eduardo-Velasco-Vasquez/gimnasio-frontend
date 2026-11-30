@@ -1,12 +1,14 @@
-import { BotonAtras } from '../../components/boton-atras/boton-atras';
-import { Component, inject, signal } from '@angular/core';
+import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormsModule, NgForm } from '@angular/forms';
-import { Router } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
+import { BotonAtras } from '../../components/boton-atras/boton-atras';
 import { Sidebar } from '../../components/sidebar/sidebar';
+import { ClientesService, TipoSuscripcion } from '../../core/services/clientes.service';
 
-interface Mensaje {
-  tipo: 'ok' | 'error';
-  texto: string;
+interface EstadoModal {
+  tipo: 'error' | 'confirmar' | 'ok';
+  titulo: string;
+  detalles?: string[];
 }
 
 @Component({
@@ -15,34 +17,198 @@ interface Mensaje {
   templateUrl: './registro-usuario.html',
   styleUrl: './registro-usuario.css',
 })
-export class RegistroUsuario {
+export class RegistroUsuario implements OnInit {
   private router = inject(Router);
+  private route = inject(ActivatedRoute);
+  private clientesService = inject(ClientesService);
 
   menuAbierto = signal(false);
-  mensaje = signal<Mensaje | null>(null);
+  modal = signal<EstadoModal | null>(null);
+  clienteId = signal<number | null>(null);
+
+  private readonly REGEX_NOMBRE =
+    /^[A-Za-zÁÉÍÓÚÜÑáéíóúüñ]{2,}(?:\s+[A-Za-zÁÉÍÓÚÜÑáéíóúüñ]{2,})+$/;
+  private readonly REGEX_TELEFONO_MX = /^[1-9]\d{9}$/;
+  private readonly REGEX_FECHA_ISO = /^\d{4}-\d{2}-\d{2}$/;
+
+  readonly fechaHoy = this.obtenerFechaLocalIso();
+  fechaMinima = this.fechaHoy;
 
   nombre = '';
-  tipoSuscripcion = '';
+  tipoSuscripcion: TipoSuscripcion | '' = '';
   telefono = '';
   fechaRegistro = '';
 
-  tiposSuscripcion = ['Mensual', 'Trimestral', 'Anual'];
+  tiposSuscripcion: TipoSuscripcion[] = ['Mensual', 'Trimestral', 'Anual'];
+  errores = signal<Record<string, string>>({});
+  private limpiando = false;
 
-  guardar() {
-    if (!this.nombre.trim() || !this.tipoSuscripcion || !this.telefono.trim() || !this.fechaRegistro) {
-      this.mensaje.set({ tipo: 'error', texto: 'Verifique la información' });
+  get esEdicion(): boolean {
+    return this.clienteId() !== null;
+  }
+
+  private obtenerFechaLocalIso(): string {
+    const hoy = new Date();
+    const yyyy = hoy.getFullYear();
+    const mm = String(hoy.getMonth() + 1).padStart(2, '0');
+    const dd = String(hoy.getDate()).padStart(2, '0');
+    return `${yyyy}-${mm}-${dd}`;
+  }
+
+  ngOnInit(): void {
+    const idParam = this.route.snapshot.paramMap.get('id');
+    if (!idParam) return;
+
+    const id = Number(idParam);
+    const existente = this.clientesService.obtenerPorId(id);
+    if (!existente) {
+      this.router.navigate(['/clientes']);
       return;
     }
-    this.mensaje.set({ tipo: 'ok', texto: 'Usuario agregado correctamente' });
+
+    this.clienteId.set(id);
+    this.nombre = existente.nombre;
+    this.tipoSuscripcion = existente.suscripcion;
+    this.telefono = existente.telefono;
+    this.fechaRegistro = existente.fechaRegistro;
+    this.fechaMinima =
+      existente.fechaRegistro < this.fechaHoy ? existente.fechaRegistro : this.fechaHoy;
   }
 
-  limpiar(formulario: NgForm) {
-    formulario.resetForm({ tipoSuscripcion: '' });
+  onTelefonoInput(evento: Event): void {
+    const input = evento.target as HTMLInputElement;
+    const soloDigitos = input.value.replace(/\D/g, '').slice(0, 10);
+    this.telefono = soloDigitos;
+    input.value = soloDigitos;
+    this.validarCampo('telefono');
   }
 
-  cerrarMensaje() {
-    const eraOk = this.mensaje()?.tipo === 'ok';
-    this.mensaje.set(null);
+  validarCampo(campo: string): boolean {
+    if (this.limpiando) return true;
+
+    const actual = { ...this.errores() };
+    delete actual[campo];
+
+    if (campo === 'nombre') {
+      const valor = (this.nombre ?? '').trim();
+      if (!valor) {
+        actual['nombre'] = 'El nombre completo es obligatorio.';
+      } else if (valor.length > 45) {
+        actual['nombre'] = 'Máximo 45 caracteres.';
+      } else if (!this.REGEX_NOMBRE.test(valor)) {
+        actual['nombre'] = 'Ingresa nombre y apellido usando solo letras (sin números ni símbolos).';
+      }
+    }
+
+    if (campo === 'tipoSuscripcion') {
+      if (!this.tiposSuscripcion.includes(this.tipoSuscripcion as TipoSuscripcion)) {
+        actual['tipoSuscripcion'] = 'Selecciona un tipo de suscripción válido.';
+      }
+    }
+
+    if (campo === 'telefono') {
+      const valor = (this.telefono ?? '').trim();
+      if (!valor) {
+        actual['telefono'] = 'El teléfono es obligatorio.';
+      } else if (!this.REGEX_TELEFONO_MX.test(valor)) {
+        actual['telefono'] = `Debe tener exactamente 10 dígitos de México (${valor.length}/10).`;
+      }
+    }
+
+    if (campo === 'fechaRegistro') {
+      const valor = (this.fechaRegistro ?? '').trim();
+      if (!valor) {
+        actual['fechaRegistro'] = 'La fecha de registro es obligatoria.';
+      } else if (!this.REGEX_FECHA_ISO.test(valor)) {
+        actual['fechaRegistro'] = 'Formato de fecha inválido.';
+      } else if (valor < this.fechaMinima) {
+        actual['fechaRegistro'] = 'No puedes seleccionar una fecha anterior al día de hoy.';
+      }
+    }
+
+    this.errores.set(actual);
+    return !actual[campo];
+  }
+
+  guardar(): void {
+    const camposValidos = [
+      this.validarCampo('nombre'),
+      this.validarCampo('tipoSuscripcion'),
+      this.validarCampo('telefono'),
+      this.validarCampo('fechaRegistro'),
+    ].every(Boolean);
+
+    if (!camposValidos) {
+      this.modal.set({
+        tipo: 'error',
+        titulo: 'Corrige los siguientes datos antes de guardar',
+        detalles: Object.values(this.errores()),
+      });
+      return;
+    }
+
+    const suscripcion = this.tipoSuscripcion as TipoSuscripcion;
+    const proximoPago = this.clientesService.calcularFechaPago(this.fechaRegistro, suscripcion);
+
+    this.modal.set({
+      tipo: 'confirmar',
+      titulo: this.esEdicion
+        ? '¿Confirmar cambios del usuario?'
+        : '¿Confirmar registro de usuario?',
+      detalles: [
+        `Nombre: ${(this.nombre ?? '').trim()}`,
+        `Suscripción: ${suscripcion}`,
+        `Teléfono: ${this.telefono}`,
+        `Fecha de registro: ${this.fechaRegistro} | Próximo pago: ${proximoPago}`,
+      ],
+    });
+  }
+
+  confirmarGuardado(): void {
+    const payload = {
+      nombre: (this.nombre ?? '').trim(),
+      suscripcion: this.tipoSuscripcion as TipoSuscripcion,
+      telefono: this.telefono,
+      fechaRegistro: this.fechaRegistro,
+    };
+
+    const id = this.clienteId();
+    if (id !== null) {
+      this.clientesService.actualizar(id, payload);
+      this.modal.set({
+        tipo: 'ok',
+        titulo: 'Usuario actualizado correctamente',
+      });
+    } else {
+      this.clientesService.agregar(payload);
+      this.modal.set({
+        tipo: 'ok',
+        titulo: 'Usuario agregado correctamente',
+      });
+    }
+  }
+
+  limpiar(formulario: NgForm): void {
+    this.limpiando = true;
+    formulario.resetForm({
+      nombre: '',
+      tipoSuscripcion: '',
+      telefono: '',
+      fechaRegistro: '',
+    });
+    this.nombre = '';
+    this.tipoSuscripcion = '';
+    this.telefono = '';
+    this.fechaRegistro = '';
+    this.errores.set({});
+    setTimeout(() => {
+      this.limpiando = false;
+    });
+  }
+
+  cerrarModal(): void {
+    const eraOk = this.modal()?.tipo === 'ok';
+    this.modal.set(null);
     if (eraOk) {
       this.router.navigate(['/clientes']);
     }

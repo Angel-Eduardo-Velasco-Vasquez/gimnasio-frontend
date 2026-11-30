@@ -6,71 +6,193 @@
     <button class="hamburguesa" (click)="menuAbierto.set(true)" aria-label="Abrir menú">
       <span></span><span></span><span></span>
     </button>
-    <h1 class="titulo">Agregar Entrenador</h1>
+    <h1 class="titulo">{{ esEdicion ? 'Editar Entrenador' : 'Agregar Entrenador' }}</h1>
   </header>
 
   <h2 class="subtitulo" style="display: inline-block; margin: 28px 0 20px">Datos personales</h2>
 
-  <form #formulario="ngForm" class="formulario" (ngSubmit)="guardar()">
+  <form #formulario="ngForm" class="formulario" (ngSubmit)="guardar()" novalidate>
     <div class="grid-formulario">
       <div class="columna">
-        <div class="campo">
+        <div class="campo" [class.campo-invalido]="errores()['nombre']">
           <label for="nombre">Nombre Completo:</label>
-          <input id="nombre" name="nombre" type="text" [(ngModel)]="nombre" />
+          <input
+            id="nombre"
+            name="nombre"
+            type="text"
+            maxlength="45"
+            placeholder="Ej. Jerónimo Jijón"
+            [(ngModel)]="nombre"
+            (ngModelChange)="onNombreChange()"
+          />
+          @if (errores()['nombre']) {
+            <span class="error-texto">{{ errores()['nombre'] }}</span>
+          }
         </div>
 
-        <div class="campo">
+        <div class="campo" [class.campo-invalido]="errores()['edad']">
           <label for="edad">Edad</label>
-          <input id="edad" name="edad" type="number" min="0" [(ngModel)]="edad" />
+          <input
+            id="edad"
+            name="edad"
+            type="number"
+            min="18"
+            max="75"
+            placeholder="18 a 75 años"
+            [(ngModel)]="edad"
+            (ngModelChange)="validarCampo('edad'); validarCampo('experiencia')"
+          />
+          @if (errores()['edad']) {
+            <span class="error-texto">{{ errores()['edad'] }}</span>
+          }
         </div>
 
-        <div class="campo">
+        <div class="campo" [class.campo-invalido]="errores()['experiencia']">
           <label for="experiencia">Experiencia (en años)</label>
           <input
             id="experiencia"
             name="experiencia"
             type="number"
             min="0"
+            max="57"
+            placeholder="Ej. 3"
             [(ngModel)]="experiencia"
+            (ngModelChange)="validarCampo('experiencia')"
           />
+          @if (errores()['experiencia']) {
+            <span class="error-texto">{{ errores()['experiencia'] }}</span>
+          }
         </div>
 
-        <div class="campo">
+        <div class="campo" [class.campo-invalido]="errores()['especialidad']">
           <label for="especialidad">Especialidad:</label>
-          <input id="especialidad" name="especialidad" type="text" [(ngModel)]="especialidad" />
+          <input
+            id="especialidad"
+            name="especialidad"
+            type="text"
+            maxlength="45"
+            [(ngModel)]="especialidad"
+            (ngModelChange)="validarCampo('especialidad')"
+          />
+          @if (errores()['especialidad']) {
+            <span class="error-texto">{{ errores()['especialidad'] }}</span>
+          }
         </div>
 
-        <div class="campo">
-          <label for="telefono">Teléfono</label>
-          <input id="telefono" name="telefono" type="tel" [(ngModel)]="telefono" />
+        <div class="campo" [class.campo-invalido]="errores()['telefono']">
+          <label for="telefono">Teléfono (10 dígitos México)</label>
+          <input
+            id="telefono"
+            name="telefono"
+            type="tel"
+            inputmode="numeric"
+            maxlength="10"
+            placeholder="Ej. 9511234567"
+            [ngModel]="telefono"
+            (input)="onTelefonoInput($event)"
+          />
+          @if (errores()['telefono']) {
+            <span class="error-texto">{{ errores()['telefono'] }}</span>
+          }
         </div>
       </div>
 
       <div class="columna">
-        <div class="campo">
-          <label>INE</label>
+        <div class="campo" [class.campo-invalido]="errores()['ine']">
+          <label for="doc-ine">
+            INE <small class="ayuda-doc">(PDF: XX_INE.pdf)</small>
+          </label>
           <input
+            #inputArchivo
+            id="doc-ine"
             type="file"
-            accept=".pdf,.jpg,.jpeg,.png"
+            accept=".pdf,application/pdf"
             (change)="elegirArchivo('ine', $event)"
           />
+          @if (!archivos['ine'] && docsExistentes()['ine']) {
+            <span class="doc-cargado">📄 Archivo cargado: <strong>{{ docsExistentes()['ine'] }}</strong></span>
+          }
+          @if (errores()['ine']) {
+            <span class="error-texto">{{ errores()['ine'] }}</span>
+          }
         </div>
 
-        <div class="campo">
-          <label>CURP</label>
+        <div class="campo" [class.campo-invalido]="errores()['curp']">
+          <label for="doc-curp">
+            CURP <small class="ayuda-doc">(PDF: XX_CURP.pdf)</small>
+          </label>
           <input
+            #inputArchivo
+            id="doc-curp"
             type="file"
-            accept=".pdf,.jpg,.jpeg,.png"
+            accept=".pdf,application/pdf"
             (change)="elegirArchivo('curp', $event)"
           />
+          @if (!archivos['curp'] && docsExistentes()['curp']) {
+            <span class="doc-cargado">📄 Archivo cargado: <strong>{{ docsExistentes()['curp'] }}</strong></span>
+          }
+          @if (errores()['curp']) {
+            <span class="error-texto">{{ errores()['curp'] }}</span>
+          }
         </div>
 
-        <div class="campo">
-          <label>C.V.</label>
-          <input type="file" accept=".pdf,.doc,.docx" (change)="elegirArchivo('cv', $event)" />
+        <div class="campo" [class.campo-invalido]="errores()['cv']">
+          <label for="doc-cv">
+            C.V. <small class="ayuda-doc">(PDF: XX_CV.pdf)</small>
+          </label>
+          <input
+            #inputArchivo
+            id="doc-cv"
+            type="file"
+            accept=".pdf,application/pdf"
+            (change)="elegirArchivo('cv', $event)"
+          />
+          @if (!archivos['cv'] && docsExistentes()['cv']) {
+            <span class="doc-cargado">📄 Archivo cargado: <strong>{{ docsExistentes()['cv'] }}</strong></span>
+          }
+          @if (errores()['cv']) {
+            <span class="error-texto">{{ errores()['cv'] }}</span>
+          }
         </div>
 
-        <div class="avatar">👤</div>
+        <div class="avatar-contenedor">
+          <input
+            #inputArchivo
+            #inputFoto
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            hidden
+            (change)="elegirFoto($event)"
+          />
+
+          <div
+            class="avatar"
+            [class.avatar-error]="errores()['foto']"
+            role="button"
+            tabindex="0"
+            title="Haz clic para subir fotografía del entrenador"
+            (click)="inputFoto.click()"
+            (keydown.enter)="inputFoto.click()"
+          >
+            @if (fotoPreview(); as img) {
+              <img [src]="img" alt="Vista previa del entrenador" class="avatar-img" />
+              <span class="avatar-overlay">Cambiar foto</span>
+            } @else {
+              <span aria-hidden="true">👤</span>
+              <span class="avatar-overlay">Subir foto</span>
+            }
+          </div>
+
+          @if (fotoPreview()) {
+            <button type="button" class="btn-quitar-foto" (click)="quitarFoto($event, inputFoto)">
+              Quitar foto
+            </button>
+          }
+
+          @if (errores()['foto']) {
+            <span class="error-texto">{{ errores()['foto'] }}</span>
+          }
+        </div>
       </div>
     </div>
 
@@ -81,11 +203,47 @@
   </form>
 </div>
 
-@if (mensaje(); as m) {
-  <div class="modal-fondo">
-    <div class="modal">
-      <button class="cerrar-modal" (click)="cerrarMensaje()">✕</button>
-      <h3 [class.error-texto]="m.tipo === 'error'">{{ m.texto }}</h3>
+@if (modal(); as m) {
+  <div class="modal-fondo" (click)="cerrarModal()">
+    <div class="modal" (click)="$event.stopPropagation()">
+      <button class="cerrar-modal" (click)="cerrarModal()" aria-label="Cerrar modal">✕</button>
+
+      @if (m.tipo === 'error') {
+        <div class="modal-icono error">⚠️</div>
+        <h3 class="error-titulo">{{ m.titulo }}</h3>
+        <ul class="lista-errores">
+          @for (item of m.detalles; track item) {
+            <li>{{ item }}</li>
+          }
+        </ul>
+        <div class="modal-botones">
+          <button type="button" class="btn-negro" (click)="cerrarModal()">Entendido</button>
+        </div>
+      }
+
+      @if (m.tipo === 'confirmar') {
+        <div class="modal-icono">📋</div>
+        <h3>{{ m.titulo }}</h3>
+        <ul class="lista-resumen">
+          @for (item of m.detalles; track item) {
+            <li>{{ item }}</li>
+          }
+        </ul>
+        <div class="modal-botones">
+          <button type="button" class="btn-rojo" (click)="cerrarModal()">Cancelar</button>
+          <button type="button" class="btn-verde" (click)="confirmarGuardado()">
+            Confirmar y guardar
+          </button>
+        </div>
+      }
+
+      @if (m.tipo === 'ok') {
+        <div class="modal-icono">✅</div>
+        <h3>{{ m.titulo }}</h3>
+        <div class="modal-botones">
+          <button type="button" class="btn-verde" (click)="cerrarModal()">Aceptar</button>
+        </div>
+      }
     </div>
   </div>
 }
