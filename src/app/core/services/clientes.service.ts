@@ -140,68 +140,21 @@ export class ClientesService {
 
   private asignarClaseAleatoria(idCliente: number): Observable<unknown> {
     if (!idCliente) return of(null);
-    return forkJoin({
-      turnos: asegurarTurnosHoy(this.http, this.baseUrl, this.opciones),
-      entrenadorSesiones: this.http
-        .get<any[]>(`${this.baseUrl}/entrenador-sesiones`, this.opciones)
-        .pipe(catchError(() => of([]))),
-      entrenadores: this.http
-        .get<any[]>(`${this.baseUrl}/entrenadores`, this.opciones)
-        .pipe(catchError(() => of([]))),
-    }).pipe(
-      switchMap(({ turnos, entrenadorSesiones, entrenadores }) => {
+    return asegurarTurnosHoy(this.http, this.baseUrl, this.opciones).pipe(
+      switchMap((turnos) => {
         if (!turnos.length) return of(null);
-
-        const listaES = Array.isArray(entrenadorSesiones) ? entrenadorSesiones : [];
-        const listaEnt = Array.isArray(entrenadores) ? entrenadores : [];
-
-        const asignacionesFaltantes$ =
-          listaES.length === 0 && listaEnt.length > 0
-            ? forkJoin(
-                listaEnt.map((e, idx) => {
-                  const idEnt = Number(e.idEntrenador ?? e.id);
-                  const turno = turnos[idx % turnos.length];
-                  if (!idEnt) return of(null);
-                  return this.http
-                    .post(
-                      `${this.baseUrl}/entrenador-sesiones`,
-                      { idEntrenador: idEnt, idSesion: turno.idSesion },
-                      this.opciones
-                    )
-                    .pipe(
-                      map(() => ({ idEntrenador: idEnt, idSesion: turno.idSesion })),
-                      catchError(() => of(null))
-                    );
-                })
-              )
-            : of(listaES);
-
-        return asignacionesFaltantes$.pipe(
-          switchMap((esActuales) => {
-            const sesionesConEnt = new Set(
-              (Array.isArray(esActuales) ? esActuales : [])
-                .filter(Boolean)
-                .map((x: any) => Number(x.idSesion))
-            );
-            const candidatas = turnos.filter(
-              (t) => sesionesConEnt.size === 0 || sesionesConEnt.has(t.idSesion)
-            );
-            const pool = candidatas.length > 0 ? candidatas : turnos;
-            const elegida = pool[Math.floor(Math.random() * pool.length)];
-
-            return this.http
-              .post(
-                `${this.baseUrl}/inscripciones`,
-                {
-                  idCliente,
-                  idHorario: elegida.idHorario,
-                  idSesion: elegida.idSesion,
-                },
-                this.opciones
-              )
-              .pipe(catchError(() => of(null)));
-          })
-        );
+        const elegida = turnos[Math.floor(Math.random() * turnos.length)];
+        return this.http
+          .post(
+            `${this.baseUrl}/inscripciones`,
+            {
+              idCliente,
+              idHorario: elegida.idHorario,
+              idSesion: elegida.idSesion,
+            },
+            this.opciones
+          )
+          .pipe(catchError(() => of(null)));
       }),
       catchError(() => of(null))
     );
