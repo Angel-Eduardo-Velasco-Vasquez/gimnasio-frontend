@@ -86,16 +86,18 @@ export class ClientesService {
         const listaCrud = Array.isArray(crud) ? crud : [];
         const origen = listaAdmin.length > 0 ? listaAdmin : listaCrud;
 
-        return origen.map((item) => {
-          const norm = this.normalizar(item);
-          if (norm.id > 0) return norm;
-          const match = listaCrud.find(
-            (c) =>
-              (c.telefono && c.telefono === item.telefono) ||
-              (c.nombre && c.nombre === item.nombre)
-          );
-          return { ...norm, id: this.extraerId(match) };
-        });
+        return origen
+          .map((item) => {
+            const norm = this.normalizar(item);
+            if (norm.id > 0) return norm;
+            const match = listaCrud.find(
+              (c) =>
+                (c.telefono && c.telefono === item.telefono) ||
+                (c.nombre && c.nombre === item.nombre)
+            );
+            return { ...norm, id: this.extraerId(match) };
+          })
+          .filter((c) => c.estatus === 'Activo');
       }),
       tap((lista) => this.clientes.set(lista))
     );
@@ -331,7 +333,17 @@ export class ClientesService {
       );
 
     return forkJoin([limpiarInscripciones$, limpiarSuscripciones$]).pipe(
-      switchMap(() => this.http.delete<void>(`${this.baseUrl}/clientes/${id}`, this.opciones)),
+      switchMap(() =>
+        this.http.delete<void>(`${this.baseUrl}/clientes/${id}`, this.opciones).pipe(
+          catchError(() =>
+            this.http.patch(
+              `${this.baseUrl}/clientes/${id}`,
+              { estado: false },
+              this.opciones
+            )
+          )
+        )
+      ),
       tap(() => this.clientes.update((lista) => lista.filter((c) => c.id !== id)))
     );
   }

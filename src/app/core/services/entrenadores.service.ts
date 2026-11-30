@@ -111,16 +111,18 @@ export class EntrenadoresService {
         const listaCrud = Array.isArray(crud) ? crud : [];
         const origen = listaAdmin.length > 0 ? listaAdmin : listaCrud;
 
-        return origen.map((item) => {
-          const norm = this.normalizar(item);
-          if (norm.id > 0) return norm;
-          const match = listaCrud.find(
-            (c) =>
-              (c.telefono && c.telefono === item.telefono) ||
-              (c.nombre && c.nombre === item.nombre)
-          );
-          return { ...norm, id: this.extraerId(match) };
-        });
+        return origen
+          .map((item) => {
+            const norm = this.normalizar(item);
+            if (norm.id > 0) return norm;
+            const match = listaCrud.find(
+              (c) =>
+                (c.telefono && c.telefono === item.telefono) ||
+                (c.nombre && c.nombre === item.nombre)
+            );
+            return { ...norm, id: this.extraerId(match) };
+          })
+          .filter((e) => e.estatus === 'Activo');
       }),
       tap((lista) => this.entrenadores.set(lista))
     );
@@ -308,7 +310,17 @@ export class EntrenadoresService {
       );
 
     return forkJoin([limpiarDocs$, limpiarSesiones$, eliminarUsuario$]).pipe(
-      switchMap(() => this.http.delete<void>(`${this.baseUrl}/entrenadores/${id}`, this.opciones)),
+      switchMap(() =>
+        this.http.delete<void>(`${this.baseUrl}/entrenadores/${id}`, this.opciones).pipe(
+          catchError(() =>
+            this.http.patch(
+              `${this.baseUrl}/entrenadores/${id}`,
+              { estado: false },
+              this.opciones
+            )
+          )
+        )
+      ),
       tap(() => this.entrenadores.update((lista) => lista.filter((e) => e.id !== id)))
     );
   }
