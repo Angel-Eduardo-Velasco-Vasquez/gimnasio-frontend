@@ -362,6 +362,7 @@ export class AgregarEntrenador implements OnInit {
                 `Usuario de acceso: ${creds.usuario}`,
                 `Correo: ${creds.correo}`,
                 `Contraseña temporal: ${creds.passwordPlano}`,
+                ...(creds.errorCuenta ? [`Aviso cuenta: ${creds.errorCuenta}`] : []),
               ]
             : undefined,
         });

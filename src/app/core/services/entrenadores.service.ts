@@ -37,6 +37,7 @@ export class EntrenadoresService {
   private extraerId(item: any): number {
     const candidatos = [
       item?.idEntrenador,
+      item?.entrenador?.idEntrenador,
       item?.id,
       item?.id_entrenador,
       item?.entrenadorId,
@@ -214,8 +215,73 @@ export class EntrenadoresService {
     );
   }
 
-  eliminar(id: number): Observable<void> {
-    return this.http.delete<void>(`${this.baseUrl}/entrenadores/${id}`, this.opciones).pipe(
+  eliminar(id: number): Observable<unknown> {
+    const limpiarDocs$ = this.http
+      .get<any[]>(`${this.baseUrl}/documentos?entrenador=${id}`, this.opciones)
+      .pipe(
+        switchMap((docs) => {
+          if (!Array.isArray(docs) || docs.length === 0) return of([]);
+          return forkJoin(
+            docs.map((d) =>
+              this.http
+                .delete(`${this.baseUrl}/documentos/${d.idDocumento}`, this.opciones)
+                .pipe(catchError(() => of(null)))
+            )
+          );
+        }),
+        catchError(() => of([]))
+      );
+
+    const limpiarSesiones$ = this.http
+      .get<any[]>(`${this.baseUrl}/entrenador-sesiones?entrenador=${id}`, this.opciones)
+      .pipe(
+        switchMap((sesiones) => {
+          if (!Array.isArray(sesiones) || sesiones.length === 0) return of([]);
+          return forkJoin(
+            sesiones.map((s) =>
+              this.http
+                .delete(
+                  `${this.baseUrl}/entrenador-sesiones?entrenador=${id}&sesion=${s.idSesion}`,
+                  this.opciones
+                )
+                .pipe(catchError(() => of(null)))
+            )
+          );
+        }),
+        catchError(() => of([]))
+      );
+
+    const desactivarUsuario$ = this.http
+      .get<any[]>(`${this.baseUrl}/usuarios`, this.opciones)
+      .pipe(
+        switchMap((usuarios) => {
+          const cuenta = Array.isArray(usuarios)
+            ? usuarios.find((u) => Number(u.idEntrenador) === id)
+            : null;
+          if (!cuenta?.idUsuario) return of(null);
+          return this.http
+            .patch(
+              `${this.baseUrl}/usuarios/${cuenta.idUsuario}`,
+              { estado: false },
+              this.opciones
+            )
+            .pipe(catchError(() => of(null)));
+        }),
+        catchError(() => of(null))
+      );
+
+    return forkJoin([limpiarDocs$, limpiarSesiones$, desactivarUsuario$]).pipe(
+      switchMap(() =>
+        this.http.delete<void>(`${this.baseUrl}/entrenadores/${id}`, this.opciones).pipe(
+          catchError(() =>
+            this.http.patch(
+              `${this.baseUrl}/entrenadores/${id}`,
+              { estado: false },
+              this.opciones
+            )
+          )
+        )
+      ),
       tap(() => this.entrenadores.update((lista) => lista.filter((e) => e.id !== id)))
     );
   }
