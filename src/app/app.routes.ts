@@ -16,19 +16,19 @@ import { guestGuard } from './core/guards/guest.guard';
 
 export const routes: Routes = [
   { path: '', redirectTo: 'login', pathMatch: 'full' },
-  { path: 'login', redirectTo: 'principal', pathMatch: 'full' },
-  { path: 'restablecer', component: Restablecer },
+  { path: 'login', component: Login, canActivate: [guestGuard] },
+  { path: 'restablecer', component: Restablecer, canActivate: [guestGuard] },
 
   // Vistas protegidas del módulo Administrador
   { path: 'admin', redirectTo: 'principal', pathMatch: 'full' },
-  { path: 'principal', component: Principal },
-  { path: 'entrenadores', component: Entrenadores },
-  { path: 'entrenadores/nuevo', component: AgregarEntrenador },
-  { path: 'entrenadores/editar/:id', component: AgregarEntrenador },
-  { path: 'registro-entrenador', component: AgregarEntrenador },
-  { path: 'clientes', component: Clientes },
-  { path: 'clientes/editar/:id', component: RegistroUsuario },
-  { path: 'registro-usuario', component: RegistroUsuario },
+  { path: 'principal', component: Principal, canActivate: [authGuard('ADMIN')] },
+  { path: 'entrenadores', component: Entrenadores, canActivate: [authGuard('ADMIN')] },
+  { path: 'entrenadores/nuevo', component: AgregarEntrenador, canActivate: [authGuard('ADMIN')] },
+  { path: 'entrenadores/editar/:id', component: AgregarEntrenador, canActivate: [authGuard('ADMIN')] },
+  { path: 'registro-entrenador', component: AgregarEntrenador, canActivate: [authGuard('ADMIN')] },
+  { path: 'clientes', component: Clientes, canActivate: [authGuard('ADMIN')] },
+  { path: 'clientes/editar/:id', component: RegistroUsuario, canActivate: [authGuard('ADMIN')] },
+  { path: 'registro-usuario', component: RegistroUsuario, canActivate: [authGuard('ADMIN')] },
 
   // Vistas protegidas del módulo Entrenador
   {
@@ -44,5 +44,5 @@ export const routes: Routes = [
     ]
   },
 
-  { path: '**', redirectTo: 'principal' }
+  { path: '**', redirectTo: 'login' }
 ];
