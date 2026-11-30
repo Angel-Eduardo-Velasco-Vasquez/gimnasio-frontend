@@ -32,15 +32,35 @@ export class EntrenadoresService {
       id: Number(item.idEntrenador ?? item.id),
       nombre: item.nombre ?? '',
       edad: Number(item.edad ?? 0),
-      experiencia: Number(item.experiencia ?? 0),
+      experiencia: Number(item.experienciaAnios ?? item.aniosExperiencia ?? item.experiencia ?? 0),
       especialidad: item.especialidad ?? '',
       telefono: item.telefono ?? '',
       clientes: Number(item.clientes ?? 0),
       estatus: item.estatus === 'Inactivo' ? 'Inactivo' : 'Activo',
-      fotoPreview: item.fotoPreview ?? item.fotoUrl ?? null,
-      docIne: item.docIne ?? 'INE.pdf',
-      docCurp: item.docCurp ?? 'CURP.pdf',
-      docCv: item.docCv ?? 'CV.pdf',
+      fotoPreview: item.fotoPreview ?? item.fotoUrl ?? item.foto ?? null,
+      docIne: item.docIne ?? item.ine ?? 'INE.pdf',
+      docCurp: item.docCurp ?? item.curp ?? 'CURP.pdf',
+      docCv: item.docCv ?? item.cv ?? 'CV.pdf',
+    };
+  }
+
+  private construirPayload(datos: Omit<EntrenadorRegistro, 'id' | 'clientes' | 'estatus'>) {
+    return {
+      nombre: datos.nombre,
+      edad: datos.edad,
+      experiencia: datos.experiencia,
+      experienciaAnios: datos.experiencia,
+      aniosExperiencia: datos.experiencia,
+      especialidad: datos.especialidad,
+      telefono: datos.telefono,
+      docIne: datos.docIne,
+      docCurp: datos.docCurp,
+      docCv: datos.docCv,
+      ine: datos.docIne,
+      curp: datos.docCurp,
+      cv: datos.docCv,
+      foto: datos.fotoPreview ?? null,
+      fotoUrl: datos.fotoPreview ?? null,
     };
   }
 
@@ -59,16 +79,7 @@ export class EntrenadoresService {
     datos: Omit<EntrenadorRegistro, 'id' | 'clientes' | 'estatus'>,
     _archivos?: { ine?: File; curp?: File; cv?: File; foto?: File | null }
   ): Observable<EntrenadorRegistro> {
-    const body = {
-      nombre: datos.nombre,
-      edad: datos.edad,
-      experiencia: datos.experiencia,
-      especialidad: datos.especialidad,
-      telefono: datos.telefono,
-      docIne: datos.docIne,
-      docCurp: datos.docCurp,
-      docCv: datos.docCv,
-    };
+    const body = this.construirPayload(datos);
     return this.http.post<any>(this.url, body, this.opciones).pipe(
       map((res) => this.normalizar({ ...datos, ...res })),
       tap((creado) => this.entrenadores.update((lista) => [...lista, creado]))
@@ -80,16 +91,7 @@ export class EntrenadoresService {
     datos: Omit<EntrenadorRegistro, 'id' | 'clientes' | 'estatus'>,
     _archivos?: { ine?: File; curp?: File; cv?: File; foto?: File | null }
   ): Observable<EntrenadorRegistro> {
-    const body = {
-      nombre: datos.nombre,
-      edad: datos.edad,
-      experiencia: datos.experiencia,
-      especialidad: datos.especialidad,
-      telefono: datos.telefono,
-      docIne: datos.docIne,
-      docCurp: datos.docCurp,
-      docCv: datos.docCv,
-    };
+    const body = this.construirPayload(datos);
     return this.http.put<any>(`${this.url}/${id}`, body, this.opciones).pipe(
       map((res) => this.normalizar({ id, ...datos, ...res })),
       tap((actualizado) =>
