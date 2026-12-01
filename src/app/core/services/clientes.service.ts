@@ -2,7 +2,7 @@ import { Injectable, inject, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable, catchError, forkJoin, from, map, of, switchMap, tap } from 'rxjs';
 import { hashSha256 } from '../utils/crypto.util';
-import { asegurarTurnosHoy } from '../utils/turnos-gym.util';
+import { asegurarTurnosHoy, sincronizarAsignacionesActivas } from '../utils/turnos-gym.util';
 
 export type TipoSuscripcion = 'Mensual' | 'Trimestral' | 'Anual';
 
@@ -81,13 +81,19 @@ export class ClientesService {
       crud: this.http
         .get<any[]>(`${this.baseUrl}/clientes`, this.opciones)
         .pipe(catchError(() => of([]))),
+      entAdmin: this.http
+        .get<any[]>(`${this.baseUrl}/admin/entrenadores`, this.opciones)
+        .pipe(catchError(() => of([]))),
+      entCrud: this.http
+        .get<any[]>(`${this.baseUrl}/entrenadores`, this.opciones)
+        .pipe(catchError(() => of([]))),
     }).pipe(
-      map(({ admin, crud }) => {
+      switchMap(({ admin, crud, entAdmin, entCrud }) => {
         const listaAdmin = Array.isArray(admin) ? admin : [];
         const listaCrud = Array.isArray(crud) ? crud : [];
         const origen = listaAdmin.length > 0 ? listaAdmin : listaCrud;
 
-        return origen
+        const activos = origen
           .map((item) => {
             const norm = this.normalizar(item);
             if (norm.id > 0) return norm;
@@ -99,6 +105,62 @@ export class ClientesService {
             return { ...norm, id: this.extraerId(match) };
           })
           .filter((c) => c.estatus === 'Activo');
+
+        const rawEnt =
+          Array.isArray(entAdmin) && entAdmin.length > 0
+            ? entAdmin
+            : Array.isArray(entCrud)
+              ? entCrud
+              : [];
+        const entrenadoresActivos = rawEnt
+          .filter((e) => e.estatus !== 'Inactivo' && e.estado !== false)
+          .map((e) => ({
+            id: Number(e.idEntrenador ?? e.id ?? 0),
+            nombre: String(e.nombre ?? '').trim(),
+          }))
+          .filter((e) => e.id > 0);
+
+        return sincronizarAsignacionesActivas(
+          this.http,
+          this.baseUrl,
+          this.opciones,
+          activos.map((c) => c.id),
+          entrenadoresActivos.map((e) => e.id)
+        ).pipe(
+          map(({ inscripcionesPorTurno, sesionesPorEntrenador }) => {
+            const entrenadorPorSesion = new Map<number, string>();
+            for (const ent of entrenadoresActivos) {
+              const sesiones = sesionesPorEntrenador.get(ent.id) ?? [];
+              for (const idS of sesiones) {
+                if (!entrenadorPorSesion.has(idS)) {
+                  entrenadorPorSesion.set(idS, ent.nombre);
+                }
+              }
+            }
+
+            const asigPorCliente = new Map<number, { turno: string; entrenador: string }>();
+            for (const bloque of inscripcionesPorTurno) {
+              const nombreEnt =
+                entrenadorPorSesion.get(bloque.turno.idSesion) ?? 'Sin asignar';
+              for (const idC of bloque.clientesActivos) {
+                if (!asigPorCliente.has(idC)) {
+                  asigPorCliente.set(idC, {
+                    turno: bloque.turno.etiqueta,
+                    entrenador: nombreEnt,
+                  });
+                }
+              }
+            }
+
+            return activos.map((c) => ({
+              ...c,
+              asignacionTurno: asigPorCliente.get(c.id) ?? {
+                turno: 'Sin turno',
+                entrenador: 'Sin asignar',
+              },
+            }));
+          })
+        );
       }),
       tap((lista) => this.clientes.set(lista))
     );

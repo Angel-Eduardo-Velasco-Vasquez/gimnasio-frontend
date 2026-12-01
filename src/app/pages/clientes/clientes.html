@@ -20,6 +20,8 @@
         <tr>
           <th>Nombre</th>
           <th>Suscripción</th>
+          <th>Horario</th>
+          <th>Entrenador</th>
           <th>Fecha de pago</th>
           <th>Estatus</th>
           <th>Acciones</th>
@@ -30,6 +32,8 @@
           <tr>
             <td>{{ c.nombre }}</td>
             <td>{{ c.suscripcion }}</td>
+            <td>{{ c.asignacionTurno?.turno ?? 'Sin turno' }}</td>
+            <td>{{ c.asignacionTurno?.entrenador ?? 'Sin asignar' }}</td>
             <td>{{ c.fechaPago }}</td>
             <td>{{ c.estatus }}</td>
             <td>
@@ -39,7 +43,7 @@
           </tr>
         } @empty {
           <tr>
-            <td colspan="5">Sin clientes registrados</td>
+            <td colspan="7">Sin clientes registrados</td>
           </tr>
         }
       </tbody>
