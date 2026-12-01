@@ -23,6 +23,59 @@ const BLOQUES_DIA = [
   { hora: '18:00', etiqueta: 'Turno 18:00 - 22:00' },
 ];
 
+export function extraerIdEntidad(
+  item: any,
+  tipo: 'cliente' | 'entrenador' | 'sesion' | 'horario'
+): number {
+  if (typeof item === 'number') return Number.isFinite(item) && item > 0 ? item : 0;
+  if (!item || typeof item !== 'object') return 0;
+
+  const mapaClaves: Record<typeof tipo, any[]> = {
+    cliente: [
+      item.idCliente,
+      item.id_cliente,
+      item.clienteId,
+      item.cliente?.idCliente,
+      item.cliente?.id_cliente,
+      item.cliente?.id,
+      item.id,
+    ],
+    entrenador: [
+      item.idEntrenador,
+      item.id_entrenador,
+      item.entrenadorId,
+      item.entrenador?.idEntrenador,
+      item.entrenador?.id_entrenador,
+      item.entrenador?.id,
+      item.id,
+    ],
+    sesion: [
+      item.idSesion,
+      item.id_sesion,
+      item.sesionId,
+      item.sesion?.idSesion,
+      item.sesion?.id_sesion,
+      item.sesion?.id,
+      item.id,
+    ],
+    horario: [
+      item.idHorario,
+      item.id_horario,
+      item.horarioId,
+      item.horario?.idHorario,
+      item.horario?.id_horario,
+      item.horario?.id,
+      item.id,
+    ],
+  };
+
+  for (const val of mapaClaves[tipo]) {
+    const num = Number(val);
+    if (Number.isFinite(num) && num > 0) return num;
+  }
+  return 0;
+}
+
 function fechaHoyIsoLocal(): string {
   const hoy = new Date();
   const yyyy = hoy.getFullYear();
@@ -54,8 +107,9 @@ export function asegurarTurnosHoy(
         const fechaHoraObjetivo = `${hoy}T${bloque.hora}`;
 
         const sesionExistente = listaSesiones.find((s) => s.nombre === bloque.etiqueta);
-        const sesion$ = sesionExistente?.idSesion
-          ? of(Number(sesionExistente.idSesion))
+        const idSesionExistente = extraerIdEntidad(sesionExistente, 'sesion');
+        const sesion$ = idSesionExistente
+          ? of(idSesionExistente)
           : http
               .post<any>(
                 `${baseUrl}/sesiones`,
@@ -68,15 +122,16 @@ export function asegurarTurnosHoy(
                 opciones
               )
               .pipe(
-                map((res) => Number(res?.idSesion ?? 0)),
+                map((res) => extraerIdEntidad(res, 'sesion')),
                 catchError(() => of(0))
               );
 
         const horarioExistente = listaHorarios.find((h) =>
-          String(h.fechaHora ?? '').startsWith(fechaHoraObjetivo)
+          String(h.fechaHora ?? h.fecha_hora ?? '').startsWith(fechaHoraObjetivo)
         );
-        const horario$ = horarioExistente?.idHorario
-          ? of(Number(horarioExistente.idHorario))
+        const idHorarioExistente = extraerIdEntidad(horarioExistente, 'horario');
+        const horario$ = idHorarioExistente
+          ? of(idHorarioExistente)
           : http
               .post<any>(
                 `${baseUrl}/horarios`,
@@ -87,7 +142,7 @@ export function asegurarTurnosHoy(
                 opciones
               )
               .pipe(
-                map((res) => Number(res?.idHorario ?? 0)),
+                map((res) => extraerIdEntidad(res, 'horario')),
                 catchError(() => of(0))
               );
 
@@ -96,7 +151,8 @@ export function asegurarTurnosHoy(
             if (!idSesion || !idHorario) return of(null);
             const yaVinculado = listaHS.some(
               (hs) =>
-                Number(hs.idSesion) === idSesion && Number(hs.idHorario) === idHorario
+                extraerIdEntidad(hs, 'sesion') === idSesion &&
+                extraerIdEntidad(hs, 'horario') === idHorario
             );
             const vincular$ = yaVinculado
               ? of(true)
@@ -123,10 +179,6 @@ export function asegurarTurnosHoy(
   );
 }
 
-/**
- * Sincroniza los turnos de hoy, asegura que los clientes activos sin turno
- * queden inscritos con entrenadores activos repartidos y devuelve los conteos reales.
- */
 export function sincronizarAsignacionesActivas(
   http: HttpClient,
   baseUrl: string,
@@ -154,12 +206,19 @@ export function sincronizarAsignacionesActivas(
               opciones
             )
             .pipe(
-              map((ins) => ({
-                turno: t,
-                clientesActivos: (Array.isArray(ins) ? ins : [])
-                  .map((i) => Number(i.idCliente ?? i.id ?? 0))
-                  .filter((idC) => setClientesActivos.has(idC)),
-              })),
+              map((ins) => {
+                const lista = Array.isArray(ins)
+                  ? ins
+                  : Array.isArray((ins as any)?.inscripciones)
+                    ? (ins as any).inscripciones
+                    : [];
+                return {
+                  turno: t,
+                  clientesActivos: lista
+                    .map((i: any) => extraerIdEntidad(i, 'cliente'))
+                    .filter((idC: number) => idC > 0 && setClientesActivos.has(idC)),
+                };
+              }),
               catchError(() => of({ turno: t, clientesActivos: [] as number[] }))
             )
         )
@@ -175,12 +234,19 @@ export function sincronizarAsignacionesActivas(
                     opciones
                   )
                   .pipe(
-                    map((lista) => ({
-                      idEnt,
-                      sesiones: (Array.isArray(lista) ? lista : [])
-                        .map((s) => Number(s.idSesion ?? 0))
-                        .filter((idS) => idS > 0),
-                    })),
+                    map((lista) => {
+                      const arr = Array.isArray(lista)
+                        ? lista
+                        : Array.isArray((lista as any)?.sesiones)
+                          ? (lista as any).sesiones
+                          : [];
+                      return {
+                        idEnt,
+                        sesiones: arr
+                          .map((s: any) => extraerIdEntidad(s, 'sesion'))
+                          .filter((idS: number) => idS > 0),
+                      };
+                    }),
                     catchError(() => of({ idEnt, sesiones: [] as number[] }))
                   )
               )
@@ -200,7 +266,6 @@ export function sincronizarAsignacionesActivas(
             for (const idS of item.sesiones) sesionesYaConEntrenador.add(idS);
           }
 
-          // 1. Asegurar que cada entrenador activo tenga al menos un turno asignado
           const tareasVincularEnt: Observable<unknown>[] = [];
           idsEntrenadoresActivos.forEach((idEnt, idx) => {
             const actuales = sesionesPorEntrenador.get(idEnt) ?? [];
@@ -222,7 +287,6 @@ export function sincronizarAsignacionesActivas(
             }
           });
 
-          // 2. Detectar clientes activos que aún no están inscritos en ningún turno de hoy
           const yaInscritos = new Set<number>();
           for (const b of inscActuales) {
             for (const idC of b.clientesActivos) yaInscritos.add(idC);

@@ -2,7 +2,7 @@ import { Injectable, inject, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable, catchError, forkJoin, from, map, of, switchMap, tap } from 'rxjs';
 import { hashSha256 } from '../utils/crypto.util';
-import { asegurarTurnosHoy, sincronizarAsignacionesActivas } from '../utils/turnos-gym.util';
+import { asegurarTurnosHoy, extraerIdEntidad, sincronizarAsignacionesActivas } from '../utils/turnos-gym.util';
 
 export type TipoSuscripcion = 'Mensual' | 'Trimestral' | 'Anual';
 
@@ -112,12 +112,19 @@ export class ClientesService {
             : Array.isArray(entCrud)
               ? entCrud
               : [];
+        const crudEnt = Array.isArray(entCrud) ? entCrud : [];
         const entrenadoresActivos = rawEnt
           .filter((e) => e.estatus !== 'Inactivo' && e.estado !== false)
-          .map((e) => ({
-            id: Number(e.idEntrenador ?? e.id ?? 0),
-            nombre: String(e.nombre ?? '').trim(),
-          }))
+          .map((e) => {
+            const idDirecto = extraerIdEntidad(e, 'entrenador');
+            const match = crudEnt.find(
+              (x) => (x.telefono && x.telefono === e.telefono) || (x.nombre && x.nombre === e.nombre)
+            );
+            return {
+              id: idDirecto > 0 ? idDirecto : extraerIdEntidad(match, 'entrenador'),
+              nombre: String(e.nombre ?? match?.nombre ?? '').trim(),
+            };
+          })
           .filter((e) => e.id > 0);
 
         return sincronizarAsignacionesActivas(

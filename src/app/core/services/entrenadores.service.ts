@@ -2,7 +2,7 @@ import { Injectable, inject, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable, catchError, forkJoin, from, map, of, switchMap, tap } from 'rxjs';
 import { hashSha256 } from '../utils/crypto.util';
-import { asegurarTurnosHoy, sincronizarAsignacionesActivas } from '../utils/turnos-gym.util';
+import { asegurarTurnosHoy, extraerIdEntidad, sincronizarAsignacionesActivas } from '../utils/turnos-gym.util';
 
 export interface EntrenadorRegistro {
   id: number;
@@ -130,15 +130,19 @@ export class EntrenadoresService {
           })
           .filter((e) => e.estatus === 'Activo');
 
-        const rawClientes =
-          Array.isArray(clientesAdmin) && clientesAdmin.length > 0
-            ? clientesAdmin
-            : Array.isArray(clientesCrud)
-              ? clientesCrud
-              : [];
+        const listaCliAdmin = Array.isArray(clientesAdmin) ? clientesAdmin : [];
+        const listaCliCrud = Array.isArray(clientesCrud) ? clientesCrud : [];
+        const rawClientes = listaCliCrud.length > 0 ? listaCliCrud : listaCliAdmin;
         const idsClientesActivos = rawClientes
           .filter((c) => c.estatus !== 'Inactivo' && c.estado !== false)
-          .map((c) => Number(c.idCliente ?? c.id ?? 0))
+          .map((c) => {
+            const idDirecto = extraerIdEntidad(c, 'cliente');
+            if (idDirecto > 0) return idDirecto;
+            const match = listaCliCrud.find(
+              (x) => (x.telefono && x.telefono === c.telefono) || (x.nombre && x.nombre === c.nombre)
+            );
+            return extraerIdEntidad(match, 'cliente');
+          })
           .filter((id) => id > 0);
 
         const idsEntActivos = entrenadoresActivos.map((e) => e.id);

@@ -4,7 +4,7 @@ import { Router } from '@angular/router';
 import { catchError, forkJoin, of, switchMap } from 'rxjs';
 import { Sidebar } from '../../components/sidebar/sidebar';
 import { ApiService } from '../../core/services/api';
-import { sincronizarAsignacionesActivas } from '../../core/utils/turnos-gym.util';
+import { extraerIdEntidad, sincronizarAsignacionesActivas } from '../../core/utils/turnos-gym.util';
 
 interface BarraHorario {
   label: string;
@@ -77,21 +77,35 @@ export class Principal implements OnInit {
             const clientesActivos = listaClientes.filter(
               (c) => c.estatus !== 'Inactivo' && c.estado !== false
             );
+            const crudCli = Array.isArray(clientesCrud) ? clientesCrud : [];
             const idsClientesActivos = clientesActivos
-              .map((c) => Number(c.idCliente ?? c.id ?? 0))
+              .map((c) => {
+                const idDirecto = extraerIdEntidad(c, 'cliente');
+                if (idDirecto > 0) return idDirecto;
+                const match = crudCli.find(
+                  (x) => (x.telefono && x.telefono === c.telefono) || (x.nombre && x.nombre === c.nombre)
+                );
+                return extraerIdEntidad(match, 'cliente');
+              })
               .filter((id) => id > 0);
 
+            const crudEnt = Array.isArray(entrenadoresCrud) ? entrenadoresCrud : [];
             const listaEntrenadores =
               Array.isArray(entrenadoresAdmin) && entrenadoresAdmin.length > 0
                 ? entrenadoresAdmin
-                : Array.isArray(entrenadoresCrud)
-                  ? entrenadoresCrud
-                  : [];
+                : crudEnt;
             const entrenadoresActivos = listaEntrenadores.filter(
               (e) => e.estatus !== 'Inactivo' && e.estado !== false
             );
             const idsEntActivos = entrenadoresActivos
-              .map((e) => Number(e.idEntrenador ?? e.id ?? 0))
+              .map((e) => {
+                const idDirecto = extraerIdEntidad(e, 'entrenador');
+                if (idDirecto > 0) return idDirecto;
+                const match = crudEnt.find(
+                  (x) => (x.telefono && x.telefono === e.telefono) || (x.nombre && x.nombre === e.nombre)
+                );
+                return extraerIdEntidad(match, 'entrenador');
+              })
               .filter((id) => id > 0);
 
             const ingresos = Number(resumen?.ingresosMes ?? 0).toLocaleString('es-MX');
