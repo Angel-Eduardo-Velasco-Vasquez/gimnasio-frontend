@@ -132,7 +132,8 @@ export class EntrenadoresService {
 
         const listaCliAdmin = Array.isArray(clientesAdmin) ? clientesAdmin : [];
         const listaCliCrud = Array.isArray(clientesCrud) ? clientesCrud : [];
-        const rawClientes = listaCliCrud.length > 0 ? listaCliCrud : listaCliAdmin;
+        const rawClientes = listaCliAdmin.length > 0 ? listaCliAdmin : listaCliCrud;
+
         const idsClientesActivos = rawClientes
           .filter((c) => c.estatus !== 'Inactivo' && c.estado !== false)
           .map((c) => {
@@ -155,24 +156,39 @@ export class EntrenadoresService {
           idsEntActivos
         ).pipe(
           map(({ inscripcionesPorTurno, sesionesPorEntrenador }) => {
-            const clientesPorSesion = new Map<number, Set<number>>();
-            for (const item of inscripcionesPorTurno) {
-              const actual = clientesPorSesion.get(item.turno.idSesion) ?? new Set<number>();
-              for (const idC of item.clientesActivos) actual.add(idC);
-              clientesPorSesion.set(item.turno.idSesion, actual);
-            }
-
-            return entrenadoresActivos.map((entItem) => {
-              const sesionesEnt = sesionesPorEntrenador.get(entItem.id) ?? [];
-              const alumnosUnicos = new Set<number>();
-              for (const idS of sesionesEnt) {
-                const setC = clientesPorSesion.get(idS);
-                if (setC) {
-                  for (const idC of setC) alumnosUnicos.add(idC);
+            // Mapear cada sesión a un único entrenador activo (misma regla 1-a-1 que en Clientes)
+            const entrenadorPorSesion = new Map<number, number>();
+            for (const entItem of entrenadoresActivos) {
+              const sesiones = sesionesPorEntrenador.get(entItem.id) ?? [];
+              for (const idS of sesiones) {
+                if (!entrenadorPorSesion.has(idS)) {
+                  entrenadorPorSesion.set(idS, entItem.id);
                 }
               }
-              return { ...entItem, clientes: alumnosUnicos.size };
-            });
+            }
+
+            // Contar cada cliente activo una sola vez bajo su entrenador asignado
+            const conteoPorEntrenador = new Map<number, Set<number>>();
+            const clientesContados = new Set<number>();
+
+            for (const bloque of inscripcionesPorTurno) {
+              const idEntDueno = entrenadorPorSesion.get(bloque.turno.idSesion);
+              if (!idEntDueno) continue;
+
+              const setActual = conteoPorEntrenador.get(idEntDueno) ?? new Set<number>();
+              for (const idC of bloque.clientesActivos) {
+                if (!clientesContados.has(idC)) {
+                  clientesContados.add(idC);
+                  setActual.add(idC);
+                }
+              }
+              conteoPorEntrenador.set(idEntDueno, setActual);
+            }
+
+            return entrenadoresActivos.map((entItem) => ({
+              ...entItem,
+              clientes: conteoPorEntrenador.get(entItem.id)?.size ?? 0,
+            }));
           })
         );
       }),
